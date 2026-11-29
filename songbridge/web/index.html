@@ -333,6 +333,12 @@ details.token summary { cursor: pointer; font-size: 13px; color: var(--muted); m
 .cfg-paths li { margin-top: 4px; }
 .cfg-paths code { overflow-wrap: anywhere; }
 .cfg-paths .linkbtn { margin-left: 6px; }
+/* Letzte Sicherungen (ux-flows 2.4) */
+.cfg-backups { margin-top: 12px; }
+.cfg-backups summary { cursor: pointer; font-size: 13px; color: var(--muted); width: max-content; }
+.cfg-backups .rows { border: 1px solid var(--line); border-radius: 8px; margin-top: 8px; }
+.cfg-backups .rows > li { grid-template-columns: 1fr auto; align-items: center; }
+.cfg-backups .cfg-empty, .cfg-backups .cfg-more { font-size: 12px; margin: 8px 0 0; }
 
 /* Import-Vorschau (design-spec 3.2): natives <dialog> */
 .dialog { max-width: 560px; width: calc(100% - 32px); padding: 0; border: 1px solid var(--line); border-radius: 12px;
@@ -798,6 +804,11 @@ Refrain</pre>
         </div>
         <p class="muted cfg-note">Enthalten: Formatierung, Playlist &amp; Makro-Regeln, ProPresenter-Ordner, ChurchTools-Adresse und
           Benutzer, Auto-Update, Duplikat-Zuordnungen. <b>Nicht enthalten:</b> Passwörter, Login-Tokens, Lieder.</p>
+        <p class="muted cfg-note" id="s-cfg-last" hidden></p>
+        <details class="cfg-backups" id="s-cfg-backups">
+          <summary>Letzte Sicherungen (<span id="s-cfg-bcount">0</span>)</summary>
+          <div id="s-cfg-blist"><p class="muted cfg-empty">Noch keine – entsteht automatisch vor jedem Import.</p></div>
+        </details>
         <div id="s-cfg-msg" aria-live="polite"></div>
       </div>
     </div>
@@ -2763,6 +2774,7 @@ async function openSettingsTab() {
   renderSettingsCt();
   applyLibrary(await api("/api/playlist/library"));
   refreshUpdate();
+  cfgLoadBackups();
   $("#s-db").innerHTML = `<span>Ordner</span><code>${esc(appSettings.songsDir)}</code>
     <span>Lieder</span><span>${songs.length} (${songs.filter(s => s.manual).length} eigene)</span>
     <span>Ohne .sng</span><span>${missing.filter(m => !m.covered).length} noch ohne Text</span>`;
@@ -3166,6 +3178,7 @@ async function cfgApply() {
   }
   const why = data.error || (res ? `HTTP ${res.status}` : "");
   err.innerHTML = `<div class="notice error">Fehler: Import abgebrochen – es wurde nichts verändert.${why ? ` (${esc(why)})` : ""}</div>`;
+  cfgLoadBackups();
 }
 
 // Nach dem Übernehmen: alle Karten und die Formatierung neu laden – ohne Neustart (AK-1.4).
@@ -3182,6 +3195,7 @@ async function cfgReloadAll() {
 }
 
 async function cfgShowApplied(data) {
+  cfgLoadBackups();  // es gibt jetzt eine Sicherung mehr
   const names = (data.sections || []).map(s => CFG_LABELS[s] || s);
   const warns = data.pathWarnings || [];
   const pathList = warns.map(w => `<li data-key="${esc(w.key)}"><span class="cfg-path">${esc(w.label)}: <code>${esc(w.value)}</code></span>
@@ -3240,6 +3254,77 @@ $("#cfg-dlg").addEventListener("cancel", e => {  // Esc = Abbrechen, außer wäh
 });
 // Falls der Browser den Dialog trotzdem schließt: Zustand aufräumen, Fokus zurück.
 $("#cfg-dlg").addEventListener("close", () => { if (cfgDlg) { cfgDlg = null; $("#s-cfg-import").focus(); } });
+
+/* Letzte Sicherungen (ux-flows 2.4, AK-1.5): Liste aus GET /api/config-bundle/backups (neueste zuerst);
+   „Wiederherstellen“ mit Zweimal-Klick → Vorschau der Sicherung → derselbe Dialog wie beim Import. */
+const CFG_REASONS = {"vor-import": "vor Import", "vor-wiederherstellung": "vor Wiederherstellung"};
+const CFG_ARM_TEXT = "Wirklich wiederherstellen? Nochmal klicken", CFG_RESTORE_TEXT = "Wiederherstellen";
+const cfgReason = r => CFG_REASONS[r] || String(r || "").replace(/-/g, " ");
+// „2026-11-29T09:12:05“ (lokale Zeit aus dem Dateinamen) → „29.11.2026, 09:12“
+function cfgWhen(created, comma = true) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(created || "");
+  return m ? `${m[3]}.${m[2]}.${m[1]}${comma ? "," : ""} ${m[4]}:${m[5]}` : String(created || "");
+}
+let cfgBackupsSeq = 0;
+async function cfgLoadBackups() {
+  const seq = ++cfgBackupsSeq;
+  let data;
+  try { data = await api("/api/config-bundle/backups"); }
+  catch { return; }  // Liste bleibt wie sie ist; Fehler zeigt die Karte beim nächsten Vorgang
+  if (seq !== cfgBackupsSeq) return;  // eine neuere Abfrage läuft schon
+  const list = data.backups || [], total = data.total || list.length;
+  const box = $("#s-cfg-backups"), hadFocus = box.contains(document.activeElement) && document.activeElement.tagName !== "SUMMARY";
+  $("#s-cfg-bcount").textContent = list.length;
+  const last = $("#s-cfg-last");
+  last.hidden = !list.length;
+  last.innerHTML = list.length
+    ? `Letzte automatische Sicherung: ${esc(cfgWhen(list[0].created))} · <code>backup/einstellungen/${esc(list[0].name)}</code>` : "";
+  $("#s-cfg-blist").innerHTML = list.length
+    ? `<ul class="rows">${list.map(b => `<li data-backup="${esc(b.name)}">
+          <div><div class="ttl">${esc(cfgWhen(b.created, false))} · ${esc(cfgReason(b.reason))}</div>
+            <div class="sub"><code>${esc(b.name)}</code></div></div>
+          <button type="button" class="btn small" data-cfg-restore="${esc(b.name)}">${CFG_RESTORE_TEXT}</button></li>`).join("")}</ul>
+        ${total > list.length ? `<p class="muted cfg-more">Ältere Sicherungen (${total - list.length}) liegen im Ordner <code>backup/einstellungen/</code>.</p>` : ""}`
+    : '<p class="muted cfg-empty">Noch keine – entsteht automatisch vor jedem Import.</p>';
+  if (hadFocus) box.querySelector("summary").focus();  // der fokussierte Button ist neu gezeichnet worden
+}
+
+function cfgDisarm(b) {
+  clearTimeout(b._armTimer);
+  b.classList.remove("armed", "danger");
+  b.textContent = CFG_RESTORE_TEXT;
+}
+async function cfgRestore(b) {
+  if (!b.classList.contains("armed")) {
+    document.querySelectorAll("#s-cfg-blist .armed").forEach(cfgDisarm);
+    b.classList.add("armed", "danger");
+    b.textContent = CFG_ARM_TEXT;
+    b._armTimer = setTimeout(() => cfgDisarm(b), 5000);
+    return;
+  }
+  cfgDisarm(b);
+  const name = b.dataset.cfgRestore;
+  cfgMsg("");
+  await cfgBusy(b, "Wird geprüft …", async () => {
+    try {
+      await cfgFlush();  // wie beim Import: die Vorschau vergleicht mit dem echten Stand
+      const res = await fetch(`/api/config-bundle/backups/${encodeURIComponent(name)}/preview`, {method: "POST"});
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        cfgFail(`${data.error || `HTTP ${res.status}`} ${CFG_NOTHING_CHANGED}`);
+        cfgLoadBackups();
+        return;
+      }
+      cfgOpenDialog({name, backup: name, preview: data, returnFocus: b});
+    } catch (err) {
+      cfgFail(`SongBridge ist nicht erreichbar (${err.message}). ${CFG_NOTHING_CHANGED}`);
+    }
+  });
+}
+$("#s-cfg-blist").addEventListener("click", e => {
+  const b = e.target.closest("[data-cfg-restore]");
+  if (b && !b.disabled) cfgRestore(b);
+});
 
 // Vorschau einer geprüften Datei → Dialog; bis „Importieren“ wird nichts verändert.
 function cfgShowPreview(item) {
