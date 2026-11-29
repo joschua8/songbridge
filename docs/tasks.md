@@ -187,7 +187,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-1.1, AK-1.3, AK-1.6
   - Abhängig: T20 · nicht gleichzeitig mit T24 (gleiche Datei)
 
-- [ ] **T22 UI: Import-Dialog**
+- [x] **T22 UI: Import-Dialog**
   - Beschreibung: `<dialog>` laut design-spec 3.2 mit Häkchen je Bereich, Details alt → neu,
     Hinweis ältere/neuere Version und ignorierte Felder; vorher ausstehenden Autosave auslösen;
     nach Erfolg alle Karten + Formatierung neu laden; Pfad-Hinweise mit [Pfad leeren] und
