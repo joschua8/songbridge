@@ -1,6 +1,6 @@
 # SongBridge – Anforderungen (Phase 1)
 
-Stand: 29.11.2026 · Status: **Entwurf, wartet auf Freigabe durch Joschua**
+Stand: 29.11.2026 · Status: **freigegeben von Joschua am 29.11.2026** (ohne Sonntag-Sonderregel)
 
 SongBridge ist die Brücke zwischen ChurchTools (SongBeamer-`.sng`, Ablaufpläne) und ProPresenter 7 und
 übernimmt Aufgaben, die in ProPresenter umständlich sind (Formatierung, Playlists aus Ablaufplänen, Makros,

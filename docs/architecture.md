@@ -1,7 +1,7 @@
 # SongBridge – Architektur (Phase 2)
 
 Stand: 29.11.2026 · Grundlage: `docs/requirements.md`, `docs/ux-flows.md`, `docs/design-spec.md` und
-der Code auf `claude/project-thread-b23yuf` · Status: **Entwurf, wartet auf Freigabe durch Joschua**
+der Code auf `claude/project-thread-b23yuf` · Status: **freigegeben von Joschua am 29.11.2026** (ohne Sonntag-Sonderregel)
 
 Leitlinie: SongBridge läuft sonntags im Gottesdienst. Deshalb kommt **erst** ein Sicherheitsnetz
 (Tests, Lint, Typecheck, CI-Gate), **dann** werden bestehende Module so wenig wie möglich verändert.

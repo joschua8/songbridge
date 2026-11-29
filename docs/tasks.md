@@ -81,7 +81,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-0.4
   - Abhängig: T04 · ∥ T05, T06, T07, T08
 
-- [ ] **T10 CI-Gate vor Build und Release** — **OK**
+- [ ] **T10 CI-Gate vor Build und Release** — freigegeben (29.11.)
   - Beschreibung: Job `checks` (ruff, mypy, pytest); `build: needs: [version, checks]`;
     `pytest -m "not slow"` in der Build-Matrix vor PyInstaller. Release unverändert an `build`.
   - Dateien: `.github/workflows/build.yml`
@@ -300,7 +300,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-1.1, AK-2.1, AK-0.1
   - Abhängig: T30, T23
 
-- [ ] **T34 Kein Auto-Update am Sonntag (optional)** — **OK**
+- ~~**T34 Kein Auto-Update am Sonntag (optional)**~~ — **gestrichen** (Joschua, 29.11.: keine Sonderregel für Sonntag)
   - Beschreibung: `general.no_sunday_update` in `app_settings.py`, Register, Bundle-Bereich
     `updates`; `_update_on_start` überspringt sonntags; Schalter in der Karte „Programm-Updates“.
     Tests mit festgelegtem Datum.
@@ -316,7 +316,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
     Meldung; Windows-Konsolenfenster beim MCP-Start beobachten (Risiko in architecture.md 9).
   - Dateien: – (Ergebnis als Kommentar im PR)
   - AK: alle, insbesondere AK-0.4
-  - Abhängig: T33 (und T34, falls freigegeben)
+  - Abhängig: T33
 
 ## Parallelisierung (Kurzfassung)
 
@@ -331,7 +331,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
 | 7 | T16 → T17 (beide `app.py`) ∥ T24 (`index.html`) |
 | 8 | T18 ∥ T25 (neue Module) |
 | 9 | Backend nacheinander (`app.py`): T19 → T20 → T26 · UI nacheinander (`index.html`): T21 → T22 → T23 → T31 → T32 |
-| 10 | T28 → T29 → T30 → T33 → T34 → T35 |
+| 10 | T28 → T29 → T30 → T33 → T35 |
 
 Regel: Pakete, die dieselbe Datei ändern (`app.py`, `index.html`, `export.py`, `build.yml`), laufen
 nie gleichzeitig, auch wenn ihre fachlichen Abhängigkeiten das erlauben würden.
@@ -342,7 +342,7 @@ nie gleichzeitig, auch wenn ihre fachlichen Abhängigkeiten das erlauben würden
 |---|---|
 | AK-0.1 | T01, T02, T03, T04, T33 |
 | AK-0.2 | T04, T05, T06, T07, T08 |
-| AK-0.3 | T10, T34 |
+| AK-0.3 | T10 |
 | AK-0.4 | T05, T06, T07, T09, T11, T12, T14, T35 |
 | AK-1.1 | T20, T21, T33 |
 | AK-1.2 | T12, T18, T20 |
