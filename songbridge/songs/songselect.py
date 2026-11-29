@@ -60,7 +60,7 @@ def parse_usr(text: str) -> tuple[Song, list[str]]:
     words = fields.get("words", "").split("/t")
     blocks = []
     for i, body in enumerate(words):
-        lines = [l.strip() for l in body.split("/n") if l.strip()]
+        lines = [ln.strip() for ln in body.split("/n") if ln.strip()]
         if lines:
             blocks.append((names[i] if i < len(names) else "", lines))
     author = " | ".join(a.strip() for a in fields.get("author", "").split("|") if a.strip())
@@ -70,13 +70,13 @@ def parse_usr(text: str) -> tuple[Song, list[str]]:
 def parse_txt(text: str) -> tuple[Song, list[str]]:
     lines = _clean(text).split("\n")
     # Fußzeile abtrennen
-    footer_at = next((i for i, l in enumerate(lines) if _TXT_FOOTER_RE.match(l)), len(lines))
+    footer_at = next((i for i, ln in enumerate(lines) if _TXT_FOOTER_RE.match(ln)), len(lines))
     body, footer = lines[:footer_at], lines[footer_at:]
-    ccli = next((m.group(1) for l in footer if (m := _TXT_CCLI_RE.match(l))), "")
+    ccli = next((m.group(1) for ln in footer if (m := _TXT_CCLI_RE.match(ln))), "")
     # Nach der CCLI-Zeile: Autoren, dann „© …“
-    rest = [l.strip() for l in footer if l.strip() and not _TXT_FOOTER_RE.match(l)]
-    copyright_ = next((l.lstrip("©").strip() for l in rest if l.startswith("©")), "")
-    author = next((l for l in rest if not l.startswith("©")), "")
+    rest = [ln.strip() for ln in footer if ln.strip() and not _TXT_FOOTER_RE.match(ln)]
+    copyright_ = next((ln.lstrip("©").strip() for ln in rest if ln.startswith("©")), "")
+    author = next((ln for ln in rest if not ln.startswith("©")), "")
     # Titel = erste nichtleere Zeile
     while body and not body[0].strip():
         body.pop(0)
@@ -84,9 +84,9 @@ def parse_txt(text: str) -> tuple[Song, list[str]]:
         raise SongSelectError("Leere Datei.")
     title = body.pop(0).strip()
     blocks, cur = [], []
-    for l in body + [""]:
-        if l.strip():
-            cur.append(l.strip())
+    for ln in body + [""]:
+        if ln.strip():
+            cur.append(ln.strip())
         elif cur:
             blocks.append(("", cur))
             cur = []

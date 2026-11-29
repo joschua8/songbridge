@@ -25,6 +25,8 @@ from songbridge.propresenter import proto  # noqa: F401  (pb2-Module in den Such
 from songbridge.propresenter.playlist import nfc, norm_name
 from songbridge.songs.sng import Song, read_sng
 
+# pb2-Module erst nach `proto` importierbar (Suchpfad) – nicht davor einsortieren.
+# isort: split
 import presentation_pb2  # noqa: E402
 
 # ------------------------------------------------------------------ RTF -> Text
@@ -136,8 +138,8 @@ def compare_lines(db: list[str], pp: list[str]) -> tuple[bool, list[str], list[s
     if set(a) == set(b) or Counter(" ".join(a).split()) == Counter(" ".join(b).split()):
         return True, [], []
     sa, sb = set(a), set(b)
-    only_db = list(dict.fromkeys(x for x, n in zip(db, (norm_line(x) for x in db)) if n and n not in sb))
-    only_pp = list(dict.fromkeys(x for x, n in zip(pp, (norm_line(x) for x in pp)) if n and n not in sa))
+    only_db = list(dict.fromkeys(x for x, n in zip(db, (norm_line(x) for x in db), strict=False) if n and n not in sb))
+    only_pp = list(dict.fromkeys(x for x, n in zip(pp, (norm_line(x) for x in pp), strict=False) if n and n not in sa))
     return False, only_db, only_pp
 
 
@@ -379,7 +381,7 @@ def pro_structure(path: Path) -> dict:
                     if lines:  # Formatierung nur von Elementen mit Text
                         fonts.update(f for f in _FONT_RE.findall(rtf) if f != "Helvetica")
                         sizes.update(int(v) / 2 for v in _FS_RE.findall(rtf) if v != "24")
-                        colors.update("#%02x%02x%02x" % tuple(int(x) for x in c) for c in _COLOR_RE.findall(rtf))
+                        colors.update("#%02x%02x%02x" % tuple(int(x) for x in c) for c in _COLOR_RE.findall(rtf))  # noqa: UP031  # Tupel-Formatierung; .format(*t) wäre bei anderer Tupellänge nicht gleichwertig
                         strokes.update(int(v) for v in _STROKE_RE.findall(rtf) if v != "0")
             slides.append(lines)
         groups.append({"name": cg.group.name, "slides": slides})
@@ -438,10 +440,10 @@ def side_by_side(left: list[dict], right: list[dict]) -> list[dict]:
     sm = difflib.SequenceMatcher(None, [key(r) for r in left], [key(r) for r in right], autojunk=False)
     for op, i1, i2, j1, j2 in sm.get_opcodes():
         if op == "equal":
-            out.extend({"op": "same", "l": l, "r": r} for l, r in zip(left[i1:i2], right[j1:j2]))
+            out.extend({"op": "same", "l": lrow, "r": r} for lrow, r in zip(left[i1:i2], right[j1:j2], strict=False))
         else:
-            for l, r in zip_longest(left[i1:i2], right[j1:j2]):
-                out.append({"op": "change" if l and r else ("del" if l else "add"), "l": l, "r": r})
+            for lrow, r in zip_longest(left[i1:i2], right[j1:j2]):
+                out.append({"op": "change" if lrow and r else ("del" if lrow else "add"), "l": lrow, "r": r})
     return out
 
 

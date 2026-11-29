@@ -404,7 +404,7 @@ def freetext_hints(sections: list[Section]) -> list[str]:
 def song_to_freetext(song: Song) -> str:
     """Gegenstück zu parse_freetext – zum Bearbeiten eines gespeicherten Liedes."""
     by_label = {s.label: s for s in song.sections}
-    order = song.order if song.order and all(l in by_label for l in song.order) else [s.label for s in song.sections]
+    order = song.order if song.order and all(lbl in by_label for lbl in song.order) else [s.label for s in song.sections]
     seen: set[str] = set()
     parts = []
     for label in order:

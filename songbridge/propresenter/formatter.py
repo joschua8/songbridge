@@ -19,6 +19,8 @@ from google.protobuf import json_format, text_format
 
 from songbridge.propresenter import proto  # noqa: F401  (pb2-Module in den Suchpfad)
 
+# pb2-Module erst nach `proto` importierbar (Suchpfad) – nicht davor einsortieren.
+# isort: split
 import presentation_pb2  # noqa: E402
 
 # protoc gibt Felder, die die .proto-Dateien nicht kennen, als "19: 1" aus.

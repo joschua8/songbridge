@@ -16,7 +16,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-0.1 (Befehle existieren)
   - Abhängig: –
 
-- [ ] **T02 Ruff grün**
+- [x] **T02 Ruff grün**
   - Beschreibung: `ruff check .` auf Bestand; nur sichere Autofixes (`--fix` ohne `--unsafe-fixes`),
     Rest von Hand oder mit `# noqa: <Code>  # Grund`. Kein Verhalten ändern, kein Umformatieren.
   - Dateien: `songbridge/**/*.py` (ohne `proto/`), `packaging/main.py`

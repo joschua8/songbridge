@@ -16,12 +16,12 @@ from __future__ import annotations
 import argparse
 import csv
 import io
-import tempfile
 import json
 import os
 import random
 import shutil
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -263,7 +263,7 @@ def freetext_preview():
     song, warnings = _freetext_song(request.get_json(silent=True) or {})
     by_label = {s.label: s for s in song.sections}
     detected, reason = detect_bilingual(song.sections)
-    return jsonify({"sections": [{"label": l, "lines": by_label[l].lines} for l in song.order if l in by_label],
+    return jsonify({"sections": [{"label": lbl, "lines": by_label[lbl].lines} for lbl in song.order if lbl in by_label],
                     "warnings": warnings, "langCount": song.lang_count,
                     "detected": {"bilingual": detected, "reason": reason}})
 
@@ -1205,6 +1205,7 @@ def main() -> None:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
     # Ohne Flask-Startbanner/Anfrageprotokoll: das Fenster zeigt nur, was für Benutzer wichtig ist.
     import logging
+
     import flask.cli
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     flask.cli.show_server_banner = lambda *a, **k: None

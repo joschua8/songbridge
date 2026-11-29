@@ -33,8 +33,10 @@ from urllib.parse import quote
 from songbridge.paths import DATA_DIR
 from songbridge.propresenter import proto  # noqa: F401  (pb2-Module in den Suchpfad)
 
-import propresenter_pb2  # noqa: E402
+# pb2-Module erst nach `proto` importierbar (Suchpfad) – nicht davor einsortieren.
+# isort: split
 import basicTypes_pb2  # noqa: E402
+import propresenter_pb2  # noqa: E402
 
 SETTINGS_PATH = Path(os.environ.get("PLAYLIST_SETTINGS", DATA_DIR / "playlist_settings.json"))
 
@@ -99,7 +101,7 @@ class PlaylistSettings:
     embed_songs: bool = sys.platform.startswith("win")
 
     @classmethod
-    def from_dict(cls, data: dict | None) -> "PlaylistSettings":
+    def from_dict(cls, data: dict | None) -> PlaylistSettings:
         s = cls()
         for f in fields(cls):
             if not isinstance(data, dict) or f.name not in data:
@@ -134,7 +136,7 @@ class PlaylistSettings:
         root = detect_show_root()
         return Path(root) if root else None
 
-    def song_dir(self, docs: list["Doc"] | None = None) -> Path | None:
+    def song_dir(self, docs: list[Doc] | None = None) -> Path | None:
         """Ordner der ProPresenter-Lieder-Bibliothek: Einstellung, sonst bevorzugte Bibliothek im Arbeitsordner."""
         if self.song_library:
             return Path(self.song_library).expanduser()
@@ -229,7 +231,7 @@ def _is_sqlite(path: Path) -> bool:
 
 
 def _color_hex(c) -> str:
-    return "#%02x%02x%02x" % tuple(max(0, min(255, round(float(v or 0) * 255))) for v in c)
+    return "#%02x%02x%02x" % tuple(max(0, min(255, round(float(v or 0) * 255))) for v in c)  # noqa: UP031  # Tupel-Formatierung; .format(*t) wäre bei anderer Tupellänge nicht gleichwertig
 
 
 def _good_macro(uuid_: str, name: str) -> bool:
@@ -1000,6 +1002,7 @@ def media_presentation(name: str, media: list[tuple[Path, str]], root: Path | No
     media: [(Datei, Name im Bundle unter Media/)]. Verweise: Media/Assets/<Name> im Arbeitsordner.
     """
     import action_pb2
+
     from songbridge.propresenter.export import get_template
 
     pres = copy.deepcopy(get_template().base)
@@ -1066,6 +1069,7 @@ def _macro_action(action, macro: dict, key: str) -> None:
 def macro_presentation(name: str, macro: dict):
     """Präsentation mit einer leeren Folie, die beim Anklicken das Makro auslöst („Makro als eigene Folie“)."""
     import action_pb2
+
     from songbridge.propresenter.export import get_template
 
     pres = copy.deepcopy(get_template().base)
@@ -1174,7 +1178,11 @@ def build_playlist(name: str, entries: list[dict], root: Path | None,
     und fragt beim Öffnen, ob vorhandene ersetzt werden sollen. Unter macOS reicht der Pfad (und
     Mitpacken legte dort Duplikate an).
     """
-    from songbridge.propresenter.export import get_template, file_stem, unique_stem  # App-Version wie bei den exportierten Liedern
+    from songbridge.propresenter.export import (  # App-Version wie bei den exportierten Liedern
+        file_stem,
+        get_template,
+        unique_stem,
+    )
 
     bundle = {} if bundle is None else bundle
     taken_pro: set[str] = set()

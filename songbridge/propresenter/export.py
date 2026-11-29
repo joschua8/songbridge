@@ -31,6 +31,8 @@ from songbridge.propresenter import formatter, proto  # noqa: F401  (proto: pb2-
 from songbridge.propresenter.formatter import parse_presentation, presentation_to_json
 from songbridge.songs.sng import LABEL_TYPES, Section, Song, paragraphs, read_sng
 
+# pb2-Module erst nach `proto` importierbar (Suchpfad) – nicht davor einsortieren.
+# isort: split
 import graphicsData_pb2  # noqa: E402
 import hotKey_pb2  # noqa: E402
 
@@ -172,7 +174,7 @@ class ExportStyle:
     hotkeys: dict = field(default_factory=lambda: dict(DEFAULT_HOTKEYS))  # Gruppenname -> Taste
 
     @classmethod
-    def from_dict(cls, data: dict | None) -> "ExportStyle":
+    def from_dict(cls, data: dict | None) -> ExportStyle:
         """Tolerant: unbekannte Felder ignorieren, ungültige Werte durch Standardwerte ersetzen."""
         style = cls()
         if not isinstance(data, dict):
@@ -325,9 +327,9 @@ def rtf_escape(text: str) -> str:
             out.append(ch)
         else:
             try:
-                out.append("\\'%02x" % ch.encode("cp1252")[0])
+                out.append(f"\\'{ch.encode('cp1252')[0]:02x}")
             except UnicodeEncodeError:
-                out.append("\\uc0\\u%d " % ord(ch))
+                out.append(f"\\uc0\\u{ord(ch)} ")
     return "".join(out)
 
 
@@ -366,7 +368,7 @@ def build_rtf(paragraphs: list[tuple[str, str]], style: ExportStyle | None = Non
         f"\\f1\\f{fam(m)}\\fcharset0 {replace(m, bold=False, italic=False).postscript()};"
         f"\\f2\\f{fam(t)}\\fcharset0 {t.postscript()};"
         + (f"\\f3\\f{fam(meta)}\\fcharset0 {meta.postscript()};" if has_meta else "") + "\n}\n"
-        "{\\colortbl;" + "".join("\\red%d\\green%d\\blue%d;" % _rgb(c) for c in colors) + "}\n"
+        "{\\colortbl;" + "".join("\\red{}\\green{}\\blue{};".format(*_rgb(c)) for c in colors) + "}\n"
         "{\\*\\expandedcolortbl;" + ";" * len(colors) + "}\n"
     )
 
@@ -562,7 +564,7 @@ def section_slides(section: Section, lang_count: int, style: ExportStyle) -> lis
             chunks = _chunks(pairs, style.pairs_per_slide)
         return [_pair_slide(chunk, style) for chunk in chunks]
     if style.smart_breaks:
-        chunks = _smart_chunks(lines, style.lines_per_slide, [break_cost(t, e) for t, e in zip(lines, ends)])
+        chunks = _smart_chunks(lines, style.lines_per_slide, [break_cost(t, e) for t, e in zip(lines, ends, strict=False)])
     else:
         chunks = _chunks(lines, style.lines_per_slide)
     return [[("main", ln) for ln in chunk] for chunk in chunks]
@@ -660,7 +662,7 @@ def song_groups(song: Song, style: ExportStyle) -> tuple[list[Group], list[str]]
     Gemeinsame Grundlage für Export und Vorschau.
     """
     labels = [s.label for s in song.sections]
-    order = [l for l in song.order if l in labels] or labels
+    order = [lbl for lbl in song.order if lbl in labels] or labels
     shown = section_labels(song)
     by_shown = group_names(list(shown.values()))
     names = {lbl: by_shown[shown[lbl]] for lbl in labels}
@@ -866,7 +868,7 @@ def preview(song: Song, style: ExportStyle) -> dict:
         "notes": arrangement_notes(order, section_labels(song)),
         "groups": [
             {"name": g.name, "hotkey": hotkey_for(g.name, style), "title": g.label == TITLE_LABEL,
-             "color": "#%02x%02x%02x" % tuple(int(v * 255) for v in g.color),
+             "color": "#%02x%02x%02x" % tuple(int(v * 255) for v in g.color),  # noqa: UP031  # Tupel-Formatierung; .format(*t) wäre bei anderer Tupellänge nicht gleichwertig
              "slides": [[{"kind": k, "text": t} for k, t in s] for s in g.slides]}
             for g in (by_label[lbl] for lbl in order)
         ],
