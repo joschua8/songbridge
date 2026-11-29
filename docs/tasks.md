@@ -90,7 +90,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
 
 ## Phase 1 – Gemeinsame Grundlage
 
-- [ ] **T11 Atomisches Schreiben**
+- [x] **T11 Atomisches Schreiben**
   - Beschreibung: `songbridge/fileio.py` (`atomic_write_json`, `read_json_dict`); `save_style`,
     `playlist.save_settings`, `save_app_settings` (Modus 0600), Alias-Schreiben in
     `pp_duplicates_delete` darauf umstellen. Dateiinhalt bleibt byte-gleich (T08 grün).
