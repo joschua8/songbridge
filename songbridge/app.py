@@ -14,6 +14,7 @@ Start:  .venv/bin/python -m songbridge   ->  http://127.0.0.1:5005
 from __future__ import annotations
 
 import argparse
+import atexit
 import csv
 import io
 import json
@@ -26,15 +27,15 @@ import threading
 import time
 import webbrowser
 import zipfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 import requests
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
+from songbridge import change_log, config_bundle, credentials, paths, settings_schema, settings_store, updater
 from songbridge import churchtools as dl
-from songbridge import config_bundle, credentials, paths, settings_schema, settings_store, updater
 from songbridge.app_settings import (  # noqa: F401  (APP_SETTINGS_PATH/ALIASES_PATH: kept as app.* names)
     ALIASES_PATH,
     APP_SETTINGS_PATH,
@@ -43,6 +44,7 @@ from songbridge.app_settings import (  # noqa: F401  (APP_SETTINGS_PATH/ALIASES_
     save_aliases,
     save_app_settings,
 )
+from songbridge.fileio import atomic_write_json
 from songbridge.propresenter import export as pro_export
 from songbridge.propresenter import playlist
 from songbridge.propresenter import sync as pp_sync
@@ -126,6 +128,25 @@ def _guard_local_api():
     if origin and not _is_local_origin(origin):
         return error("Zugriff verweigert: Anfrage von einer fremden Webseite.", 403)
     return None
+
+
+# Zuletzt gesehene Anfrage des MCP-Servers (Header „X-SongBridge-Client: mcp/<version>“), nur im Speicher.
+# Nach einem Neustart gilt der Zeitpunkt des letzten Protokolleintrags von Claude (architecture.md 7.5).
+_mcp_seen: dict[str, str | None] = {"lastSeen": None}
+CLIENT_HEADER = "X-SongBridge-Client"
+
+
+def _client_source() -> str:
+    """„mcp“, wenn die Anfrage vom MCP-Server kommt (Header ``X-SongBridge-Client: mcp/…``), sonst „ui“."""
+    value = (request.headers.get(CLIENT_HEADER) or "").strip().lower()
+    return "mcp" if value.split("/", 1)[0].strip() == "mcp" else "ui"
+
+
+@app.before_request
+def _remember_mcp_client():
+    """Merkt sich den Zeitpunkt der letzten MCP-Anfrage (läuft nach der Host-/Origin-Prüfung)."""
+    if _client_source() == "mcp":
+        _mcp_seen["lastSeen"] = change_log.now_iso()
 
 
 # ----------------------------------------------------------------------- Hilfen
@@ -436,9 +457,19 @@ def _base_rev(body) -> str | None:
     return header if header and header != "*" else None
 
 
-def _stale(exc: settings_store.StaleRevisionError, message: str, key: str, current: dict):
+def _changed_by(section: str) -> str:
+    """„mcp“, wenn der letzte Protokolleintrag, der diesen Bereich betrifft, von Claude kam, sonst „“."""
+    prefix = section + "."
+    for entry in reversed(change_log.read().entries):
+        changes = entry.get("changes") or []
+        if any(isinstance(c, dict) and str(c.get("path", "")).startswith(prefix) for c in changes):
+            return "mcp" if entry.get("source") == "mcp" else ""
+    return ""
+
+
+def _stale(exc: settings_store.StaleRevisionError, message: str, key: str, current: dict, section: str):
     """409: der Stand im Browser ist veraltet – nichts gespeichert; aktueller Stand und Revision zurück."""
-    return jsonify({"error": message, "rev": exc.current_rev, key: current, "changedBy": ""}), 409
+    return jsonify({"error": message, "rev": exc.current_rev, key: current, "changedBy": _changed_by(section)}), 409
 
 
 @app.get("/api/export/settings")
@@ -460,7 +491,7 @@ def put_export_settings():
     except settings_store.StaleRevisionError as exc:
         return _stale(exc, "Die Formatierung wurde inzwischen geändert (z. B. von Claude). "
                            "Bitte neu laden – deine Änderung wurde nicht gespeichert.",
-                      "style", settings_store.read_section("format"))
+                      "style", settings_store.read_section("format"), "format")
     return jsonify({"style": style.to_dict(), "rev": rev})
 
 
@@ -831,7 +862,7 @@ def put_playlist_settings():
     except settings_store.StaleRevisionError as exc:
         return _stale(exc, "Die Playlist-Einstellungen wurden inzwischen geändert (z. B. von Claude). "
                            "Bitte neu laden – deine Änderung wurde nicht gespeichert.",
-                      "settings", settings_store.read_section("playlist"))
+                      "settings", settings_store.read_section("playlist"), "playlist")
     return playlist_library()
 
 
@@ -857,6 +888,172 @@ def settings_schema_endpoint():
         "rev": settings_store.combined_rev(),
         "passwordSaved": bool(credentials.load_password(cfg["ct_url"], cfg["ct_user"])),
         "tokenSaved": bool(cfg["ct_token"]),
+    })
+
+
+# ------------------------------------------- Feldänderungen, Protokoll, Rückgängig, MCP (architecture.md 7.5)
+
+MAX_FIELD_CHANGES = 20
+CHANGES_DEFAULT_LIMIT = 20
+CHANGES_MAX_LIMIT = 200
+MSG_FIELDS_STALE = ("Die Einstellungen wurden inzwischen geändert. Bitte neu laden und die Änderung erneut "
+                    "versuchen – es wurde nichts gespeichert.")
+
+
+def _field_errors(exc: settings_store.FieldChangeError):
+    return jsonify({"error": str(exc), "errors": [e.to_dict() for e in exc.errors]}), 400
+
+
+def _change_result(entry: dict) -> dict:
+    return {"change": entry, "revs": settings_store.revs(), "rev": settings_store.combined_rev()}
+
+
+@app.patch("/api/settings/fields")
+def patch_settings_fields():
+    """Einzelne Felder ändern – als **eine** protokollierte Änderung (AK-2.4).
+
+    Body: ``{changes: [{path, value}, …] (1–20), summary?, baseRev?}``. Quelle ist „mcp“, wenn der Header
+    ``X-SongBridge-Client`` vom MCP-Server kommt, sonst „ui“. Ein ungültiger Wert → 400 mit allen Fehlern,
+    nichts gespeichert; veraltete ``baseRev`` (``rev`` aus ``GET /api/settings/schema``) → 409.
+    """
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return error("Erwartet wird ein JSON-Objekt mit „changes“: [{path, value}, …].")
+    changes = body.get("changes")
+    if not isinstance(changes, list) or not changes:
+        return error("„changes“ muss eine Liste mit mindestens einer Änderung {path, value} sein.")
+    if len(changes) > MAX_FIELD_CHANGES:
+        return error(f"Höchstens {MAX_FIELD_CHANGES} Felder auf einmal ändern (angegeben: {len(changes)}).")
+    summary = body.get("summary")
+    if summary is not None and not isinstance(summary, str):
+        return error("„summary“ muss ein Text sein.")
+    try:
+        entry = settings_store.apply_field_changes(changes, _client_source(), summary, _base_rev(body))
+    except settings_store.FieldChangeError as exc:
+        return _field_errors(exc)
+    except settings_store.StaleRevisionError as exc:
+        return jsonify({"error": MSG_FIELDS_STALE, "rev": exc.current_rev, "revs": settings_store.revs()}), 409
+    return jsonify(_change_result(entry))
+
+
+def _parse_time(value: str) -> datetime:
+    """ISO-Zeit (auch mit „Z“); ohne Zeitzone gilt die lokale. Wirft ValueError."""
+    dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    return dt if dt.tzinfo else dt.astimezone()
+
+
+@app.get("/api/changes")
+def list_changes():
+    """Letzte Änderungen aus dem Protokoll, neueste zuerst, mit „rückgängig gemacht“ (AK-2.7).
+
+    ``?limit=`` (Standard 20, 1–200), ``?since=<ISO-Zeit>`` (nur spätere Einträge),
+    ``?source=mcp|ui`` (nur Einträge dieser Quelle).
+    """
+    raw_limit = request.args.get("limit", "").strip()
+    try:
+        limit = int(raw_limit) if raw_limit else CHANGES_DEFAULT_LIMIT
+    except ValueError:
+        return error("„limit“ muss eine ganze Zahl sein.")
+    limit = max(1, min(limit, CHANGES_MAX_LIMIT))
+    since: datetime | None = None
+    if request.args.get("since", "").strip():
+        try:
+            since = _parse_time(request.args["since"])
+        except ValueError:
+            return error("„since“ muss eine Zeitangabe wie 2026-11-29T10:41:01+01:00 sein.")
+    source = request.args.get("source", "").strip()
+    log = change_log.read()
+    undone = change_log.undone_by(log.entries)
+    rows: list[dict] = []
+    for entry in reversed(log.entries):
+        if source and entry.get("source") != source:
+            continue
+        if since is not None:
+            try:
+                if _parse_time(str(entry.get("ts", ""))) <= since:
+                    continue
+            except ValueError:
+                continue
+        rows.append({**entry, "undone": entry["id"] in undone, "undoneBy": undone.get(entry["id"])})
+        if len(rows) >= limit:
+            break
+    return jsonify({"changes": rows, "corrupt": log.corrupt, "total": len(log.entries)})
+
+
+@app.post("/api/changes/<change_id>/undo")
+def undo_change(change_id: str):
+    """Änderung rückgängig machen (schreibt die ``before``-Werte zurück, neuer Protokolleintrag).
+
+    Body (optional): ``{force: true}``. Wurde ein Feld seitdem erneut geändert → 409 mit ``paths``
+    (nochmal mit ``force: true``); unbekannte Nummer → 404.
+    """
+    body = request.get_json(silent=True)
+    force = isinstance(body, dict) and body.get("force") is True
+    try:
+        entry = settings_store.undo(change_id, force=force, source=_client_source())
+    except settings_store.ChangeNotFoundError as exc:
+        return error(str(exc), 404)
+    except settings_store.UndoConflictError as exc:
+        return jsonify({"error": str(exc), "paths": exc.paths, "conflict": True}), 409
+    except settings_store.FieldChangeError as exc:
+        return _field_errors(exc)
+    return jsonify(_change_result(entry))
+
+
+_SAFE_ARG_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./:=+,@%\\")
+
+
+def _shell_arg(arg: str) -> str:
+    """Argument für das Terminal – in Anführungszeichen, wenn nötig (z. B. Leerzeichen im Pfad)."""
+    if arg and all(c in _SAFE_ARG_CHARS for c in arg):
+        return arg
+    if os.name == "nt":
+        return '"' + arg.replace('"', '\\"') + '"'
+    return '"' + "".join("\\" + c if c in '"$`\\' else c for c in arg) + '"'
+
+
+def _mcp_command() -> tuple[str, list[str], dict[str, str]]:
+    """Programmaufruf des MCP-Servers auf diesem Rechner: (Befehl, Argumente, Umgebung)."""
+    env: dict[str, str] = {}
+    if any(os.environ.get(k) for k in ("SONGBRIDGE_DATA", "LIEDBRUECKE_DATA", "LIEDERVERWALTUNG_DATA")):
+        env["SONGBRIDGE_DATA"] = str(paths.DATA_DIR)  # gleicher Datenordner → gleiche runtime.json
+    if paths.FROZEN:
+        return sys.executable, ["--mcp"], env
+    # Aus dem Quellcode: Claude startet den Prozess in irgendeinem Ordner, deshalb PYTHONPATH.
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parent.parent)
+    return sys.executable, ["-m", "songbridge", "--mcp"], env
+
+
+def _last_mcp_change(entries: list[dict]) -> str | None:
+    for entry in reversed(entries):
+        if entry.get("source") == "mcp" and isinstance(entry.get("ts"), str):
+            return str(entry["ts"])
+    return None
+
+
+@app.get("/api/mcp/info")
+def mcp_info():
+    """Einrichtung in Claude: echter Programmpfad, fertige Einträge und Status (ux-flows 3.1, AK-2.1).
+
+    ``lastSeen``: letzte Anfrage des MCP-Servers seit dem Start, sonst Zeit der letzten Änderung durch Claude.
+    """
+    command, args, env = _mcp_command()
+    server: dict = {"command": command, "args": args}
+    if env:
+        server["env"] = env
+    env_opts = "".join(f" -e {_shell_arg(f'{k}={v}')}" for k, v in env.items())
+    entries = change_log.read().entries
+    last_seen = _mcp_seen["lastSeen"] or _last_mcp_change(entries)
+    return jsonify({
+        "command": command,
+        "args": args,
+        "env": env,
+        "frozen": paths.FROZEN,
+        "snippetDesktop": json.dumps({"mcpServers": {"songbridge": server}}, indent=2, ensure_ascii=False),
+        "snippetCode": f"claude mcp add songbridge{env_opts} -- " + " ".join(_shell_arg(a) for a in [command, *args]),
+        "lastSeen": last_seen,
+        "changeCount": sum(1 for e in entries if e.get("source") == "mcp"),
+        "status": "ready" if last_seen else "never",
     })
 
 
@@ -1406,6 +1603,41 @@ def _port_in_use(port: int) -> bool:
         return sock.connect_ex(("127.0.0.1", port)) == 0
 
 
+RUNTIME_NAME = "runtime.json"
+
+
+def runtime_path() -> Path:
+    return paths.DATA_DIR / RUNTIME_NAME
+
+
+def write_runtime_file(port: int) -> Path:
+    """``DATA_DIR/runtime.json`` atomar schreiben: Port, Prozess, Version, API-Version, Startzeit."""
+    target = runtime_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(target, {
+        "port": int(port),
+        "pid": os.getpid(),
+        "version": str(updater.VERSION),
+        "apiVersion": API_VERSION,
+        "started": change_log.now_iso(),
+    })
+    return target
+
+
+def remove_runtime_file() -> None:
+    """``runtime.json`` löschen – nur, wenn sie von diesem Prozess stammt (nicht die einer neueren Fassung)."""
+    target = runtime_path()
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if isinstance(data, dict) and data.get("pid") == os.getpid():
+        try:
+            target.unlink()
+        except OSError:
+            pass
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Lokale Weboberfläche für die Liederdatenbank")
     parser.add_argument("--port", type=int, default=5005)
@@ -1439,6 +1671,9 @@ def main() -> None:
     import flask.cli
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     flask.cli.show_server_banner = lambda *a, **k: None
+    # Port-Datei für den MCP-Server (architecture.md 7.3); bei normalem Ende wieder weg.
+    write_runtime_file(args.port)
+    atexit.register(remove_runtime_file)
     # Nur lokal erreichbar – Zugangsdaten gehen über diesen Server.
     app.run(host="127.0.0.1", port=args.port, debug=False, threaded=True)
 
