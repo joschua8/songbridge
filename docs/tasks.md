@@ -31,7 +31,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-0.1
   - Abhängig: T02 (gleiche Dateien)
 
-- [ ] **T04 Test-Infrastruktur**
+- [x] **T04 Test-Infrastruktur**
   - Beschreibung: `tests/conftest.py` (Umgebungsvariablen vor Import, `PATH_ATTRS`, Fixtures
     `data_dir`, `client`, Speicher-`keyring`), Ordner `tests/fixtures/{sng,freetext,settings,ct,golden}`
     mit 4–6 Beispiel-Liedern (einsprachig, zweisprachig, Umlaute, cp1252, BOM, manuelles Lied).

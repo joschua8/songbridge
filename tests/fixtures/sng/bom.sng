@@ -1,0 +1,15 @@
+﻿#LangCount=1
+#Title=Mit BOM und Folienwechsel
+#Author=Testautor C
+#VerseOrder=Verse 1,Chorus 1
+---
+Verse 1
+Erste Folie, erste Zeile
+Erste Folie, zweite Zeile
+--
+Zweite Folie, erste Zeile
+Zweite Folie, zweite Zeile
+---
+Chorus 1
+Singt und dankt mit frohem Mut
+Alles, was er tut, ist gut

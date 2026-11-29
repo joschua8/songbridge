@@ -1,0 +1,2 @@
+# Fixtures are byte-exact test data (CRLF, BOM, cp1252, golden .pro): never convert line endings.
+* -text
