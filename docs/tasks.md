@@ -143,7 +143,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.2, AK-2.7
   - Abhängig: T15
 
-- [ ] **T17 Host-/Origin-Prüfung der API**
+- [x] **T17 Host-/Origin-Prüfung der API**
   - Beschreibung: `before_request` laut architecture.md 4.4. Tests: fremder Host → 403, fremder
     Origin bei POST → 403, eigener Origin/ohne Origin → ok, GET ohne Origin → ok.
   - Dateien: `songbridge/app.py`, `tests/test_api_guard.py`
@@ -161,7 +161,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-1.2, AK-1.3, AK-1.6, AK-1.7
   - Abhängig: T15 · ∥ T24, T25, T27
 
-- [ ] **T19 Bundle vergleichen und anwenden**
+- [x] **T19 Bundle vergleichen und anwenden**
   - Beschreibung: `diff`, `apply(incoming, sections, reason)` mit Backup nach
     `backup/einstellungen/`, Temp-Schreiben, Rücksichern bei Fehler (Test: simulierter Fehler beim
     2. `os.replace`), `ct_token` bleibt erhalten, `path_warnings`, `list_backups` (Aufbewahrung 30).
@@ -217,7 +217,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
 
 ## Phase 4 – US-2 MCP-Server
 
-- [ ] **T25 Feldänderungen, Protokoll, Rückgängig (Backend-Logik)**
+- [x] **T25 Feldänderungen, Protokoll, Rückgängig (Backend-Logik)**
   - Beschreibung: `songbridge/change_log.py` (`append`, `read` tolerant, Rotation 1 MB);
     `settings_store.apply_field_changes(changes, source, summary)` (alle validieren → schreiben →
     protokollieren) und `undo(change_id, force)` mit Konfliktprüfung. Tests: ungültig → nichts
