@@ -169,7 +169,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-1.4, AK-1.5, AK-1.6, AK-1.8
   - Abhängig: T18, T16
 
-- [ ] **T20 Endpunkte Sicherung**
+- [x] **T20 Endpunkte Sicherung**
   - Beschreibung: `GET /api/config-bundle/export`, `POST …/preview`, `POST …/apply` (409 bei
     geändertem `currentRev`), `GET …/backups`, `POST …/backups/<name>/preview`; `ct.clear()` bei
     geänderter Adresse/Benutzer. Test: Export → Import auf leerem Datenordner ergibt gleiche
