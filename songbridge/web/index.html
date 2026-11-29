@@ -61,7 +61,9 @@ a.btn { color: inherit; text-decoration: none; display: inline-block; }
 input[type=text], input[type=password], input[type=search], input[type=url], textarea {
   width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
 }
-input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+input:focus, textarea:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+/* Sichtbarer Fokus auch im Dark Mode (design-spec 6.1): --accent statt --accent-soft */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
 .field { margin-bottom: 14px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -186,6 +188,8 @@ legend { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; colo
 .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg button { flex: 1; border: 0; background: none; padding: 4px 0; font-size: 12px; cursor: pointer; color: var(--muted); }
 .seg button.on { background: var(--accent); color: var(--accent-text); }
+.seg button:not(.on):not(:disabled):hover { background: var(--bg); color: var(--text); }
+.seg button:focus-visible { outline-offset: -2px; }  /* .seg schneidet mit overflow: hidden ab */
 .toggles { display: flex; gap: 4px; }
 .toggles button { flex: 1; border: 1px solid var(--line); background: none; border-radius: 6px; padding: 3px 0; cursor: pointer; color: var(--muted); }
 .toggles button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
@@ -322,6 +326,10 @@ details.token summary { cursor: pointer; font-size: 13px; color: var(--muted); m
 .badge.info { background: var(--accent-soft); color: var(--accent); }
 
 /* Einstellungen */
+.cfg-note { font-size: 12px; margin: 10px 0 0; }
+#s-cfg-msg { margin-top: 12px; }
+#s-cfg-msg .notice { margin-bottom: 8px; }
+#s-cfg-msg ul { margin: 6px 0 0; padding-left: 18px; }
 .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
 .settings .card p.lead { margin: -8px 0 14px; font-size: 13px; color: var(--muted); }
 .path-row { display: flex; gap: 6px; }
@@ -749,6 +757,19 @@ Refrain</pre>
         <h3>Liederdatenbank</h3>
         <p class="lead">Hier liegen die Lieder dieses Programms (.sng).</p>
         <div class="kv" id="s-db"></div>
+      </div>
+
+      <div class="panel card" id="s-cfg">
+        <h3>Sicherung &amp; Wiederherstellung</h3>
+        <p class="lead">Alle Einstellungen als eine Datei sichern – z. B. vor einer Neuinstallation oder für einen neuen Rechner.</p>
+        <div class="btn-row">
+          <button class="btn primary small" id="s-cfg-export">Einstellungen exportieren</button>
+          <button class="btn small" id="s-cfg-import">Einstellungen importieren …</button>
+          <input type="file" id="s-cfg-file" accept=".json,application/json" hidden>
+        </div>
+        <p class="muted cfg-note">Enthalten: Formatierung, Playlist &amp; Makro-Regeln, ProPresenter-Ordner, ChurchTools-Adresse und
+          Benutzer, Auto-Update, Duplikat-Zuordnungen. <b>Nicht enthalten:</b> Passwörter, Login-Tokens, Lieder.</p>
+        <div id="s-cfg-msg" aria-live="polite"></div>
       </div>
     </div>
   </section>
@@ -2833,6 +2854,127 @@ $("#s-up-check").onclick = async () => {
 $("#s-up-auto").onchange = async () => {
   upState = await api("/api/update/settings", {method: "PUT", body: {auto: $("#s-up-auto").checked}});
   renderUpdate();
+};
+
+/* ---------------- Sicherung & Wiederherstellung (US-1) ---------------- */
+const CFG_MAX_BYTES = 5 * 1024 * 1024;  // wie config_bundle.MAX_BYTES
+const CFG_MAX_ERRORS = 5;               // so viele Fehler werden einzeln genannt (ux-flows 2.5)
+const CFG_NOTHING_CHANGED = "Es wurde nichts verändert.";
+// Geprüfte Datei für den Import-Dialog (T22): {name, text, preview} – preview = Antwort von /preview.
+let cfgImport = null;
+
+const cfgMsg = html => { $("#s-cfg-msg").innerHTML = html; };
+const cfgNotice = (kind, html) => cfgMsg(`<div class="notice ${kind}">${html}</div>`);
+const cfgFail = text => cfgNotice("error", `Fehler: ${esc(text)}`);
+
+// Button während des Ladens sperren und beschriften, ohne dass er schmaler wird (design-spec 6.5).
+async function cfgBusy(btn, text, work) {
+  const label = btn.textContent;
+  btn.style.minWidth = btn.offsetWidth + "px";
+  btn.disabled = true; btn.textContent = text;
+  try { return await work(); }
+  finally { btn.disabled = false; btn.textContent = label; btn.style.minWidth = ""; }
+}
+
+// „Enthält: …“ aus dem Kopf X-Bundle-Summary des Exports
+function cfgContents(sum) {
+  const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+  const parts = {
+    format: "Formatierung",
+    playlist: "Playlist & Makro-Regeln" + (sum.macroRules ? ` (${n(sum.macroRules, "Regel", "Regeln")})` : ""),
+    paths: "ProPresenter-Ordner",
+    churchtools: sum.ctUrl && sum.ctUser ? "ChurchTools-Adresse und Benutzer" : sum.ctUrl ? "ChurchTools-Adresse" : "",
+    updates: "Auto-Update",
+    aliases: n(sum.aliases || 0, "Duplikat-Zuordnung", "Duplikat-Zuordnungen"),
+  };
+  return (sum.sections || []).map(s => s in parts ? parts[s] : s).filter(Boolean);
+}
+
+async function cfgExport() {
+  const btn = $("#s-cfg-export");
+  cfgMsg("");
+  await cfgBusy(btn, "Wird erstellt …", async () => {
+    try {
+      const res = await fetch("/api/config-bundle/export");
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+      const blob = await res.blob();
+      let sum = {};
+      try { sum = JSON.parse(res.headers.get("X-Bundle-Summary") || "{}") || {}; } catch {}
+      const m = (res.headers.get("Content-Disposition") || "").match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)/i);
+      const name = sum.filename || (m ? decodeURIComponent(m[1] || m[2]) : "SongBridge-Einstellungen.json");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      const contents = cfgContents(sum);
+      cfgMsg(`<div class="notice ok">Gespeichert: <code>${esc(name)}</code> heruntergeladen.
+        ${contents.length ? `Enthält: ${esc(contents.join(", "))}.` : ""}
+        <b>Nicht enthalten:</b> Passwort, Login-Token, Lieder.</div>
+        <p class="muted cfg-note">Lieder liegen im Ordner <code>songs/</code> – den bei Bedarf einfach mitkopieren.</p>`);
+    } catch (err) {
+      const why = err instanceof TypeError ? "SongBridge ist nicht erreichbar" : err.message;
+      cfgFail(`Einstellungen konnten nicht exportiert werden (${why}).`);
+    }
+  });
+}
+
+// Abgelehnte Datei (400 {code, error, details, more}): Meldung ohne Dialog (design-spec 3.3, AK-1.6)
+function cfgRejected(data) {
+  const details = Array.isArray(data.details) ? data.details : [];
+  if (data.code === "invalid" && details.length) {
+    const more = (data.more || 0) + Math.max(0, details.length - CFG_MAX_ERRORS);
+    cfgNotice("error", `Fehler: Die Datei enthält ungültige Werte. ${CFG_NOTHING_CHANGED}
+      <ul>${details.slice(0, CFG_MAX_ERRORS).map(d => `<li>${esc(d)}</li>`).join("")}</ul>
+      ${more ? `<div>… und ${more} weitere.</div>` : ""}`);
+    return;
+  }
+  let text = data.error || "Die Datei wurde abgelehnt.";
+  if (!/nichts (ge|ver)ändert/.test(text)) text += " " + CFG_NOTHING_CHANGED;
+  cfgFail(text);
+}
+
+// Vorabprüfung im Browser: zu groß oder offensichtlich keine .json-Datei → ohne Upload ablehnen.
+function cfgPrecheck(file) {
+  const json = /\.json$/i.test(file.name) || file.type === "application/json";
+  return file.size <= CFG_MAX_BYTES && json;
+}
+
+async function cfgCheckFile(file) {
+  const btn = $("#s-cfg-import");
+  cfgImport = null;
+  cfgMsg("");
+  if (!cfgPrecheck(file)) { cfgFail(`Das ist keine Einstellungsdatei. ${CFG_NOTHING_CHANGED}`); return; }
+  await cfgBusy(btn, "Datei wird geprüft …", async () => {
+    try {
+      // Ausstehende Speicherung der Formatierung zuerst, damit die Vorschau den echten Stand vergleicht.
+      if ($("#st-saved")?.textContent.startsWith("Ändert")) await saveStyle();
+      const text = await file.text();
+      const form = new FormData();
+      form.append("file", file, file.name);
+      const res = await fetch("/api/config-bundle/preview", {method: "POST", body: form});
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { cfgRejected(data); return; }
+      cfgImport = {name: file.name, text, preview: data};
+      cfgShowPreview(cfgImport);
+    } catch (err) {
+      cfgFail(`SongBridge ist nicht erreichbar (${err.message}). ${CFG_NOTHING_CHANGED}`);
+    }
+  });
+}
+
+// Vorschau einer geprüften Datei. T22 ersetzt das durch den Import-Dialog (<dialog>, design-spec 3.2);
+// cfgImport.text geht dann als „bundle“, cfgImport.preview.currentRev als „currentRev“ an /apply.
+function cfgShowPreview(item) {
+  cfgNotice("ok", `Hinweis: <code>${esc(item.name)}</code> ist eine gültige SongBridge-Sicherung.
+    Die Vorschau zum Übernehmen folgt in einer späteren Version. ${CFG_NOTHING_CHANGED}`);
+}
+
+$("#s-cfg-export").onclick = cfgExport;
+$("#s-cfg-import").onclick = () => $("#s-cfg-file").click();
+$("#s-cfg-file").onchange = e => {
+  const file = e.target.files[0];
+  e.target.value = "";  // dieselbe Datei lässt sich erneut wählen
+  if (file) cfgCheckFile(file);
 };
 
 /* ---------------- Start ---------------- */

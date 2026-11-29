@@ -5,52 +5,19 @@
 // Needs Node with Playwright (+ Chromium) installed. The script starts SongBridge itself on a free port
 // with a temporary data folder containing one fixture song, and stops it at the end.
 // Env: PYTHON (default: python3), SCREENSHOT_DIR (optional: save screenshots there).
-import {spawn} from "node:child_process";
-import {mkdtempSync, mkdirSync, copyFileSync, rmSync} from "node:fs";
-import {createRequire} from "node:module";
-import {createServer} from "node:net";
-import {tmpdir} from "node:os";
-import {join, dirname} from "node:path";
-import {fileURLToPath} from "node:url";
+import {join} from "node:path";
 import assert from "node:assert/strict";
+import {chromium, startSongBridge, watchPage} from "./helpers.mjs";
 
-const require = createRequire(import.meta.url);
-const {chromium} = require("playwright");
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const shots = process.env.SCREENSHOT_DIR;
-
-const freePort = () => new Promise(res => {
-  const s = createServer().listen(0, "127.0.0.1", () => { const {port} = s.address(); s.close(() => res(port)); });
-});
-
-async function waitUp(base, proc) {
-  for (let i = 0; i < 100; i++) {
-    if (proc.exitCode !== null) throw new Error("SongBridge exited early");
-    try { if ((await fetch(base + "/api/export/settings")).ok) return; } catch {}
-    await new Promise(r => setTimeout(r, 200));
-  }
-  throw new Error("SongBridge did not start");
-}
-
-const data = mkdtempSync(join(tmpdir(), "sb-e2e-"));
-mkdirSync(join(data, "songs"));
-copyFileSync(join(ROOT, "tests/fixtures/sng/einsprachig.sng"), join(data, "songs/einsprachig.sng"));
-const port = await freePort(), base = `http://127.0.0.1:${port}`;
-const server = spawn(process.env.PYTHON || "python3", ["-m", "songbridge", "--no-browser", "--port", String(port)], {
-  cwd: ROOT, env: {...process.env, SONGBRIDGE_DATA: data, SONGBRIDGE_NO_UPDATE: "1"}, stdio: ["ignore", "ignore", "inherit"],
-});
+const {base, stop} = await startSongBridge();
 
 const getTitle = async () => (await (await fetch(base + "/api/export/settings")).json()).style.title;
 let browser;
 try {
-  await waitUp(base, server);
   browser = await chromium.launch();
   const page = await browser.newPage({viewport: {width: 1440, height: 1000}, deviceScaleFactor: 1});
-  const errors = [];
-  page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("pageerror", e => errors.push(String(e)));
-  page.on("response", r => { if (r.status() >= 400) console.log("HTTP", r.status(), r.request().method(), r.url()); });
+  const errors = watchPage(page);
   let puts = 0;
   page.on("request", r => { if (r.method() === "PUT" && r.url().endsWith("/api/export/settings")) puts++; });
 
@@ -166,6 +133,5 @@ try {
   console.log("OK: title slide UI (T24)");
 } finally {
   await browser?.close();
-  server.kill();
-  rmSync(data, {recursive: true, force: true});
+  stop();
 }
