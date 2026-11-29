@@ -35,6 +35,7 @@ from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 from songbridge import churchtools as dl
 from songbridge import credentials, paths, updater
+from songbridge.fileio import atomic_write_json
 from songbridge.propresenter import export as pro_export
 from songbridge.propresenter import playlist
 from songbridge.propresenter import sync as pp_sync
@@ -475,11 +476,7 @@ def load_app_settings() -> dict:
 def save_app_settings(**changes) -> dict:
     changes = {k: v if isinstance(v, bool) else (v or "").strip() for k, v in changes.items()}
     data = {**load_app_settings(), **changes}
-    APP_SETTINGS_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    try:
-        APP_SETTINGS_PATH.chmod(0o600)  # enthält ggf. den Login-Token
-    except OSError:
-        pass
+    atomic_write_json(APP_SETTINGS_PATH, data, mode=0o600)  # enthält ggf. den Login-Token
     return data
 
 
@@ -1035,7 +1032,7 @@ def pp_duplicates_delete():
             aliases[pp_sync.alias_key(deleted.stem)] = playlist.nfc(kept.name)
             aliases[pp_sync.alias_key(pp_sync.base_title(deleted.stem))] = playlist.nfc(kept.name)
     if aliases:
-        ALIASES_PATH.write_text(json.dumps(aliases, indent=1, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        atomic_write_json(ALIASES_PATH, aliases, indent=1, sort_keys=True)
     return jsonify({"moved": moved, "failed": failed, "backup": str(folder) if folder else ""})
 
 

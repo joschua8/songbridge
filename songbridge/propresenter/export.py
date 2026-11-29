@@ -26,6 +26,7 @@ import uuid
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 
+from songbridge.fileio import atomic_write_json
 from songbridge.paths import DATA_DIR, RES_DIR
 from songbridge.propresenter import formatter, proto  # noqa: F401  (proto: pb2-Module in den Suchpfad)
 from songbridge.propresenter.formatter import parse_presentation, presentation_to_json
@@ -297,10 +298,7 @@ def load_style(path: Path | None = None) -> ExportStyle:
 
 
 def save_style(style: ExportStyle, path: Path | None = None) -> None:
-    path = path or SETTINGS_PATH
-    tmp = path.with_suffix(".json.part")
-    tmp.write_text(json.dumps(style.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+    atomic_write_json(path or SETTINGS_PATH, style.to_dict())
 
 
 def _rgb(hex_color: str) -> tuple[int, int, int]:

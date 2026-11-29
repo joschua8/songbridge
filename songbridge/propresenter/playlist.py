@@ -30,6 +30,7 @@ from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from urllib.parse import quote
 
+from songbridge.fileio import atomic_write_json
 from songbridge.paths import DATA_DIR
 from songbridge.propresenter import proto  # noqa: F401  (pb2-Module in den Suchpfad)
 
@@ -163,7 +164,7 @@ def load_settings(path: Path | None = None) -> PlaylistSettings:
 
 
 def save_settings(settings: PlaylistSettings, path: Path | None = None) -> None:
-    (path or SETTINGS_PATH).write_text(json.dumps(settings.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+    atomic_write_json(path or SETTINGS_PATH, settings.to_dict())
 
 
 MACRO_MODES = ("header", "slide-before", "slide-after")
