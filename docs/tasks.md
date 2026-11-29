@@ -133,7 +133,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.2, AK-2.4, AK-1.6
   - Abhängig: T12, T13
 
-- [ ] **T16 Schema-Endpunkt und Revisionen**
+- [x] **T16 Schema-Endpunkt und Revisionen**
   - Beschreibung: `songbridge/settings_store.py` (`read_section`, `write_section`, `rev`,
     `combined_rev`); `GET /api/settings/schema`; `rev` in `GET /api/export/settings` und
     `GET /api/playlist/library`; optionales `baseRev` → 409 in beiden PUTs. `apiVersion`/`app` in
@@ -152,7 +152,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
 
 ## Phase 2 – US-1 Konfigurationsdatei
 
-- [ ] **T18 Bundle bauen, lesen, prüfen**
+- [x] **T18 Bundle bauen, lesen, prüfen**
   - Beschreibung: `songbridge/config_bundle.py`: `read_state`, `build_bundle` (Allowlist),
     `parse_bundle` (Größe, JSON, `kind`, `format_version`, `MIGRATIONS`), `validate_bundle`
     (strikt, unbekannt → ignoriert, fehlend → Standard, Anmeldedaten verworfen). Fixtures:
@@ -205,7 +205,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
 
 ## Phase 3 – Titelfolie in der Oberfläche
 
-- [ ] **T24 UI: Fieldset „Titelfolie“ erweitern**
+- [x] **T24 UI: Fieldset „Titelfolie“ erweitern**
   - Beschreibung: neue `STYLE_FORM`-Typen `font-inherit`, `color-inherit`, `seg3` (Liedtext/An/Aus,
     `role="radiogroup"`) für `title.font`, `title.color`, `title.bold`, `title.italic`,
     `title.uppercase`; Akzentpunkt bei eigenem Wert; Link „Titelfolie wieder wie Liedtext“;
