@@ -86,14 +86,24 @@ class McpProcess:
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.lines: queue.Queue[bytes] = queue.Queue()
         self.stdout_raw: list[bytes] = []
+        self.stderr_raw: list[bytes] = []
         self._next = 0
-        threading.Thread(target=self._read, args=(self.proc.stdout,), daemon=True).start()
+        self._stdout_reader = threading.Thread(target=self._read, args=(self.proc.stdout,), daemon=True)
+        self._stdout_reader.start()
+        # stderr is drained in a thread as well: a full pipe would block the server, and communicate()
+        # cannot be used after closing stdin (Python 3.12 flushes the closed stdin -> ValueError).
+        self._stderr_reader = threading.Thread(target=self._drain, args=(self.proc.stderr,), daemon=True)
+        self._stderr_reader.start()
 
     def _read(self, stream: IO[bytes] | None) -> None:
         assert stream is not None
         for line in stream:
             self.stdout_raw.append(line)
             self.lines.put(line)
+
+    def _drain(self, stream: IO[bytes] | None) -> None:
+        assert stream is not None
+        self.stderr_raw.append(stream.read())  # until the server exits
 
     def send(self, message: dict[str, Any]) -> None:
         assert self.proc.stdin is not None
@@ -123,8 +133,8 @@ class McpProcess:
     def stderr_now(self) -> str:
         if self.proc.poll() is None:
             return "(still running)"
-        assert self.proc.stderr is not None
-        return self.proc.stderr.read().decode("utf-8", "replace")
+        self._stderr_reader.join(timeout=TIMEOUT)
+        return b"".join(self.stderr_raw).decode("utf-8", "replace")
 
     def close(self) -> tuple[int, str]:
         assert self.proc.stdin is not None
@@ -134,8 +144,14 @@ class McpProcess:
         finally:
             if self.proc.poll() is None:
                 self.proc.kill()
-        _, err = self.proc.communicate(timeout=TIMEOUT)
-        return code, err.decode("utf-8", "replace")
+                self.proc.wait(timeout=TIMEOUT)
+        for reader in (self._stdout_reader, self._stderr_reader):
+            reader.join(timeout=TIMEOUT)
+            assert not reader.is_alive(), "output of the MCP server not closed"
+        for stream in (self.proc.stdout, self.proc.stderr):
+            if stream is not None:
+                stream.close()
+        return code, b"".join(self.stderr_raw).decode("utf-8", "replace")
 
 
 def exported_title_rtf(url: str, song_id: str) -> str:

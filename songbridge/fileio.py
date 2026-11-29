@@ -3,6 +3,11 @@
 A settings file is never left half-written: the content goes into a temporary file next to the
 target, is flushed to disk and then moved over the target with ``os.replace``. If anything fails,
 the old file stays untouched and the temporary file is removed.
+
+Windows: SongBridge's web server is threaded, so an autosave from the UI and a change made through
+Claude (MCP) can touch the same file at the same time. Writers of one target are therefore serialized
+inside the process, and a ``PermissionError`` from ``os.replace`` (another thread or program has the
+target open for a moment) is retried briefly; readers retry a ``PermissionError`` briefly as well.
 """
 
 from __future__ import annotations
@@ -12,11 +17,45 @@ import json
 import os
 import stat
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
 _counter = itertools.count()
 _counter_lock = threading.Lock()
+
+# Pauses (seconds) between attempts when a PermissionError gets in the way: about 1 s in total for
+# writers, about 0.2 s for readers. Tests may replace them.
+REPLACE_RETRY_DELAYS: tuple[float, ...] = (0.005, 0.01, 0.02, 0.05, 0.1, 0.15, 0.2, 0.2, 0.25)
+READ_RETRY_DELAYS: tuple[float, ...] = (0.005, 0.01, 0.02, 0.05, 0.1)
+
+_path_locks: dict[str, threading.Lock] = {}
+_path_locks_lock = threading.Lock()
+
+
+def _lock_for(path: Path) -> threading.Lock:
+    """One lock per target file (resolved, case-insensitive where the platform is)."""
+    try:
+        key = str(path.resolve())
+    except (OSError, RuntimeError):
+        key = os.path.abspath(path)
+    key = os.path.normcase(key)
+    with _path_locks_lock:
+        lock = _path_locks.get(key)
+        if lock is None:
+            lock = _path_locks[key] = threading.Lock()
+        return lock
+
+
+def _replace(src: Path, dst: Path) -> None:
+    """``os.replace`` that retries a ``PermissionError`` for a short while, then re-raises it."""
+    for delay in REPLACE_RETRY_DELAYS:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            time.sleep(delay)
+    os.replace(src, dst)
 
 
 def _temp_path(path: Path) -> Path:
@@ -55,6 +94,11 @@ def atomic_write_json(
     """
     text = json.dumps(data, indent=indent, ensure_ascii=False, sort_keys=sort_keys)
     path = Path(path)
+    with _lock_for(path):
+        _write(path, text, mode)
+
+
+def _write(path: Path, text: str, mode: int | None) -> None:
     keep_mode: int | None = mode
     if keep_mode is None:
         try:
@@ -71,7 +115,7 @@ def atomic_write_json(
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except BaseException:
         if fd != -1:
             os.close(fd)
@@ -84,8 +128,19 @@ def atomic_write_json(
 
 def read_json_dict(path: Path) -> dict[str, Any] | None:
     """Content of a JSON file if it is an object; ``None`` if missing, unreadable, invalid or no object."""
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    path = Path(path)
+    delays = iter(READ_RETRY_DELAYS)
+    while True:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            break
+        except PermissionError:
+            # Windows: the file is being replaced or held open by another writer for a moment.
+            # (A folder also gives PermissionError there; no point in waiting for that.)
+            delay = next(delays, None)
+            if delay is None or path.is_dir():
+                return None
+            time.sleep(delay)
+        except (OSError, ValueError):
+            return None
     return data if isinstance(data, dict) else None

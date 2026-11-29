@@ -188,3 +188,134 @@ def test_read_json_dict_object(folder: Path) -> None:
     path = folder / "x.json"
     path.write_text('{"a": {"b": [1]}}', encoding="utf-8")
     assert read_json_dict(path) == {"a": {"b": [1]}}
+
+
+# ----------------------------------------------------- Windows: PermissionError during replace/read
+
+
+@pytest.fixture
+def no_wait(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Record the retry pauses instead of sleeping."""
+    slept: list[float] = []
+    monkeypatch.setattr(fileio.time, "sleep", slept.append)
+    return slept
+
+
+def _flaky_replace(monkeypatch: pytest.MonkeyPatch, failures: int | None) -> list[int]:
+    """os.replace raises PermissionError for the first ``failures`` calls (``None``: always)."""
+    calls = [0]
+    real = os.replace
+
+    def flaky(src: Any, dst: Any) -> None:
+        calls[0] += 1
+        if failures is None or calls[0] <= failures:
+            raise PermissionError(13, "Access is denied")
+        real(src, dst)
+
+    monkeypatch.setattr(fileio.os, "replace", flaky)
+    return calls
+
+
+@pytest.mark.parametrize("failures", [1, 3, len(fileio.REPLACE_RETRY_DELAYS)])
+def test_replace_retried_on_permission_error(folder: Path, monkeypatch: pytest.MonkeyPatch,
+                                             no_wait: list[float], failures: int) -> None:
+    target, ref = folder / "s.json", folder / "ref.json"
+    target.write_text('{"old": true}', encoding="utf-8")
+    data = {"new": True, "t": "Größe ✝"}
+    calls = _flaky_replace(monkeypatch, failures)
+    atomic_write_json(target, data)
+    assert calls[0] == failures + 1
+    assert len(no_wait) == failures
+    ref.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    assert target.read_bytes() == ref.read_bytes()
+    assert _leftovers(folder, "s.json") == ["ref.json"]
+
+
+def test_persistent_permission_error_raises_and_keeps_old_file(folder: Path, monkeypatch: pytest.MonkeyPatch,
+                                                               no_wait: list[float]) -> None:
+    target = folder / "s.json"
+    target.write_text('{"old": true}', encoding="utf-8")
+    calls = _flaky_replace(monkeypatch, None)
+    with pytest.raises(PermissionError):
+        atomic_write_json(target, {"new": True})
+    assert calls[0] == len(fileio.REPLACE_RETRY_DELAYS) + 1
+    assert sum(no_wait) <= 1.5
+    assert target.read_text(encoding="utf-8") == '{"old": true}'
+    assert _leftovers(folder, "s.json") == []
+
+
+def test_other_replace_errors_not_retried(folder: Path, monkeypatch: pytest.MonkeyPatch,
+                                          no_wait: list[float]) -> None:
+    calls = [0]
+
+    def boom(src: Any, dst: Any) -> None:
+        calls[0] += 1
+        raise OSError("disk full")
+
+    monkeypatch.setattr(fileio.os, "replace", boom)
+    with pytest.raises(OSError, match="disk full"):
+        atomic_write_json(folder / "s.json", {"a": 1})
+    assert calls[0] == 1 and no_wait == []
+
+
+def test_writers_of_one_file_are_serialized(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Two threads never replace the same target at once (Windows refuses that with PermissionError)."""
+    target = folder / "s.json"
+    alias = folder / "." / "s.json"  # same file, other spelling: same lock
+    active = [0]
+    overlaps: list[int] = []
+    real = os.replace
+
+    def watched(src: Any, dst: Any) -> None:
+        active[0] += 1
+        if active[0] > 1:
+            overlaps.append(active[0])
+        fileio.time.sleep(0.001)
+        real(src, dst)
+        active[0] -= 1
+
+    def work(i: int) -> None:
+        for n in range(10):
+            atomic_write_json(target if i % 2 else alias, {"i": i, "n": n})
+
+    monkeypatch.setattr(fileio.os, "replace", watched)
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert overlaps == []
+    assert read_json_dict(target) is not None
+    assert _leftovers(folder, "s.json") == []
+
+
+def test_read_json_dict_retries_permission_error(folder: Path, monkeypatch: pytest.MonkeyPatch,
+                                                 no_wait: list[float]) -> None:
+    path = folder / "x.json"
+    path.write_text('{"a": 1}', encoding="utf-8")
+    calls = [0]
+    real = Path.read_text
+
+    def flaky(self: Path, *args: Any, **kwargs: Any) -> str:
+        calls[0] += 1
+        if calls[0] <= 2:
+            raise PermissionError(13, "Access is denied")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", flaky)
+    assert read_json_dict(path) == {"a": 1}
+    assert calls[0] == 3 and len(no_wait) == 2
+
+
+def test_read_json_dict_gives_up_on_persistent_permission_error(folder: Path, monkeypatch: pytest.MonkeyPatch,
+                                                                no_wait: list[float]) -> None:
+    path = folder / "x.json"
+    path.write_text('{"a": 1}', encoding="utf-8")
+
+    def denied(self: Path, *args: Any, **kwargs: Any) -> str:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(Path, "read_text", denied)
+    assert read_json_dict(path) is None
+    assert len(no_wait) == len(fileio.READ_RETRY_DELAYS)
+    assert sum(no_wait) < 0.5
