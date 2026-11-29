@@ -1,0 +1,7 @@
+# Developer tools (tests, lint, type check). Runtime dependencies: requirements.txt
+-r requirements.txt
+pytest>=8
+ruff>=0.6
+mypy>=1.11
+types-requests
+types-protobuf

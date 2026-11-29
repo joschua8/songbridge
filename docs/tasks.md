@@ -8,7 +8,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
 
 ## Phase 0 – Qualitäts-Grundlage (US-0)
 
-- [ ] **T01 Tooling-Konfiguration**
+- [x] **T01 Tooling-Konfiguration**
   - Beschreibung: `pyproject.toml` mit pytest-, ruff- und mypy-Abschnitt laut architecture.md 3.1;
     `requirements-dev.txt` (pytest, ruff, mypy, types-requests, types-protobuf). Leerer
     `tests/test_placeholder.py`, damit pytest läuft.

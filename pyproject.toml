@@ -1,0 +1,28 @@
+# Tooling configuration for SongBridge (see docs/architecture.md 3.1).
+# The app is built with PyInstaller (packaging/SongBridge.spec); this file only configures
+# the developer tools: `python -m pytest`, `ruff check .`, `mypy`.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+    "slow: subprocess/integration tests",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = ["songbridge/propresenter/proto"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# E501: existing code has lines > 120; E731: lambdas as small helpers are the code's style.
+ignore = ["E501", "E731"]
+
+[tool.mypy]
+files = ["songbridge", "tests"]
+python_version = "3.12"
+exclude = ["songbridge/propresenter/proto/"]
+# Not strict for existing code; strict overrides for new modules follow in T03.
+check_untyped_defs = false
+warn_unused_ignores = true
