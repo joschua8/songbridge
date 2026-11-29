@@ -28,7 +28,7 @@ import webbrowser
 import zipfile
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import requests
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
@@ -73,6 +73,59 @@ REPLACED_DIR = paths.DATA_DIR / "backup" / "ersetzt"   # beim Hochladen/Erfassen
 API_VERSION = 1  # Version der lokalen API (der MCP-Server gleicht sie ab, architecture.md 7.3)
 
 app = Flask(__name__, static_folder=None)
+# Port, auf dem SongBridge läuft (main() setzt ihn). None = beliebiger Port (Tests, eingebettete Nutzung).
+app.config.setdefault("SONGBRIDGE_PORT", None)
+
+
+# ------------------------------------------------------------ Schutz der lokalen API (architecture.md 4.4)
+
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+SAFE_METHODS = ("GET", "HEAD")
+
+
+def _is_local_netloc(netloc: str) -> bool:
+    """„127.0.0.1:5005“, „localhost:5005“ oder „[::1]:5005“ (mit dem Port der App)?"""
+    netloc = netloc.strip().lower()
+    if netloc.startswith("["):  # IPv6: „[::1]:5005“
+        host, _, rest = netloc.partition("]")
+        host += "]"
+        if rest and not rest.startswith(":"):
+            return False
+        port = rest[1:]
+    else:
+        host, _, port = netloc.partition(":")
+    if host not in LOOPBACK_HOSTS:
+        return False
+    expected = app.config.get("SONGBRIDGE_PORT")
+    if expected is None:
+        return port == "" or port.isdigit()
+    return port == str(expected)
+
+
+def _is_local_origin(origin: str) -> bool:
+    try:
+        parts = urlsplit(origin.strip())
+    except ValueError:
+        return False
+    return parts.scheme == "http" and _is_local_netloc(parts.netloc)
+
+
+@app.before_request
+def _guard_local_api():
+    """Stoppt DNS-Rebinding (fremder Host) und CSRF (fremder Origin bei schreibenden Anfragen).
+
+    CLI- und MCP-Clients senden keinen Origin und kommen durch; die Weboberfläche sendet ihren
+    eigenen Origin.
+    """
+    if not _is_local_netloc(request.headers.get("Host", "")):
+        return error("Zugriff verweigert: SongBridge ist nur über 127.0.0.1 oder localhost erreichbar.", 403)
+    if request.method in SAFE_METHODS:
+        return None
+    # Ohne Origin (ältere Browser bei Formular-POSTs) zählt der Referer.
+    origin = request.headers.get("Origin") or request.headers.get("Referer")
+    if origin and not _is_local_origin(origin):
+        return error("Zugriff verweigert: Anfrage von einer fremden Webseite.", 403)
+    return None
 
 
 # ----------------------------------------------------------------------- Hilfen
@@ -1217,6 +1270,7 @@ def main() -> None:
     parser.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     url = f"http://127.0.0.1:{args.port}"
+    app.config["SONGBRIDGE_PORT"] = args.port  # Host-/Origin-Prüfung (architecture.md 4.4)
     paths.ensure_data_dir()
     _update_on_start(args)
     if args.after_update:  # alte Fassung gibt den Port gerade erst frei
