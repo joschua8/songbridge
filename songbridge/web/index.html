@@ -189,6 +189,15 @@ legend { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; colo
 .toggles { display: flex; gap: 4px; }
 .toggles button { flex: 1; border: 1px solid var(--line); background: none; border-radius: 6px; padding: 3px 0; cursor: pointer; color: var(--muted); }
 .toggles button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.seg button:disabled, .toggles button:disabled, .linkbtn:disabled { cursor: default; }
+/* Titelfolie: „wie Liedtext“ für die Farbe, Akzentpunkt bei eigener Einstellung, Fehlerzeile */
+.inherit-color { display: flex; align-items: center; gap: 4px; }
+.inherit-color label { flex: none; display: flex; align-items: center; gap: 4px; margin: 0; font-size: 12px; white-space: nowrap; }
+.st-row .inherit-color input[type=color] { flex: 1 0 26px; width: auto; min-width: 0; }
+.seg[data-k3] button { flex: 1 1 auto; padding: 4px 4px; }
+.st-row.own > span::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: middle; }
+.st-row.err select, .st-row.err .seg, .st-row.err input[type=color] { border-color: var(--danger); }
+.st-err { font-size: 12px; color: var(--danger); margin: -4px 0 8px; }
 @media (max-width: 1100px) {
   .exporter { grid-template-columns: 280px 1fr; height: auto; }
   .exporter .list-pane, .preview-pane { height: calc(100vh - var(--chrome)); }
@@ -549,7 +558,7 @@ Refrain</pre>
 
       <!-- Formatierung -->
       <div class="panel style-pane">
-        <div class="pv-head"><h3 style="margin:0">Formatierung</h3><span class="muted" id="st-saved" style="font-size:12px"></span></div>
+        <div class="pv-head"><h3 style="margin:0">Formatierung</h3><span class="muted" id="st-saved" style="font-size:12px" aria-live="polite"></span></div>
         <form id="st-form" autocomplete="off"></form>
         <div class="btn-row" style="margin-top:12px">
           <button class="btn small" id="st-reset">Auf Beispiel zurücksetzen</button>
@@ -1264,10 +1273,15 @@ const STYLE_FORM = [
   ["Titelfolie", [
     ["title_slide", "Titelfolie vor dem Liedtext", "check"],
     ["title_size", "Titelgröße (pt)", "number", {min: 8, max: 300}],
+    ["title.font", "Schriftart", "font-inherit"],
+    ["title.color", "Farbe", "color-inherit"],
+    ["title.bold", "Fett", "seg3", ["fett", "nicht fett"]],
+    ["title.italic", "Kursiv", "seg3", ["kursiv", "nicht kursiv"]],
+    ["title.uppercase", "Großbuchstaben", "seg3", ["in Großbuchstaben", "nicht in Großbuchstaben"]],
     ["title_meta", "Autor, © und CCLI-Nr. zeigen", "check"],
     ["meta_size", "Größe der Angaben (pt)", "number", {min: 8, max: 300}],
     ["title_center", "Senkrecht in der Folienmitte", "check"],
-  ]],
+  ], '<p style="margin:0 0 8px"><button type="button" class="linkbtn" id="st-title-inherit">Titelfolie wieder wie Liedtext</button></p>'],
   ["Liedtext", [
     ["main.font", "Schriftart", "font"],
     ["main.size", "Größe (pt)", "number", {min: 8, max: 300}],
@@ -1320,20 +1334,45 @@ function setPath(obj, path, value) {
   keys.reduce((o, k) => o[k], obj)[last] = value;
 }
 
+// Titelfolie: Felder unter style.title, null = „wie Liedtext“ (von style.main geerbt).
+const TITLE_KEYS = ["font", "color", "bold", "italic", "uppercase"];
+const TITLE_SEG3 = [["inherit", "Liedtext", null], ["on", "An", true], ["off", "Aus", false]];
+const TITLE_ERR = {font: "Schriftart nicht gefunden", color: "Farbe ungültig"};
+let titleErrors = {};
+const fontOptions = () => fonts.map(f => `<option value="${esc(f.name)}" style="font-family:${esc(f.css)}">${esc(f.name)}${f.windows ? " (auch Windows)" : ""}</option>`).join("");
+
+function titleRow(key, label, type, opt) {
+  const id = "st-l-" + key.replace(".", "-");
+  let input;
+  if (type === "font-inherit")
+    input = `<select data-k="${key}" data-null aria-labelledby="${id}"><option value="">Wie Liedtext</option>${fontOptions()}</select>`;
+  else if (type === "color-inherit")
+    input = `<div class="inherit-color"><label><input type="checkbox" data-inherit="${key}"> wie Liedtext</label>` +
+      `<input type="color" data-own="${key}" aria-labelledby="${id}"></div>`;
+  else  // seg3: Liedtext / An / Aus
+    input = `<div class="seg" role="radiogroup" data-k3="${key}" data-desc="${esc(opt.join("|"))}" aria-labelledby="${id}">${TITLE_SEG3.map(([v, l]) =>
+      `<button type="button" role="radio" data-v="${v}" aria-checked="false" tabindex="-1">${l}</button>`).join("")}</div>`;
+  // seg3/Farbe nicht als <label>: ein Klick auf den Text würde sonst den ersten Knopf auslösen
+  const tag = type === "font-inherit" ? "label" : "div";
+  return `<${tag} class="st-row" data-row="${key}"><span id="${id}">${esc(label)}</span>${input}</${tag}>` +
+    `<div class="st-err" data-err="${key}" role="alert" hidden></div>`;
+}
+
 function buildStyleForm() {
-  $("#st-form").innerHTML = STYLE_FORM.map(([legend, rows]) => `<fieldset><legend>${esc(legend)}</legend>${rows.map(([key, label, type, opt]) => {
+  $("#st-form").innerHTML = STYLE_FORM.map(([legend, rows, extra]) => `<fieldset><legend>${esc(legend)}</legend>${rows.map(([key, label, type, opt]) => {
+    if (["font-inherit", "color-inherit", "seg3"].includes(type)) return titleRow(key, label, type, opt);
     let input;
     if (type === "number") input = `<input type="number" data-k="${key}" min="${opt.min}" max="${opt.max}" step="${opt.step || 1}">`;
     else if (type === "color") input = `<input type="color" data-k="${key}">`;
     else if (type === "check") input = `<input type="checkbox" data-k="${key}" style="justify-self:start">`;
-    else if (type === "font") input = `<select data-k="${key}">${fonts.map(f => `<option value="${esc(f.name)}" style="font-family:${esc(f.css)}">${esc(f.name)}${f.windows ? " (auch Windows)" : ""}</option>`).join("")}</select>`;
+    else if (type === "font") input = `<select data-k="${key}">${fontOptions()}</select>`;
     else if (type === "seg") input = `<div class="seg" data-k="${key}">${opt.map(([v, l]) => `<button type="button" data-v="${v}">${l}</button>`).join("")}</div>`;
     else if (type === "toggles") input = `<div class="toggles">
         <button type="button" data-k="${key}.bold" title="Fett"><b>F</b></button>
         <button type="button" data-k="${key}.italic" title="Kursiv"><i>K</i></button>
         <button type="button" data-k="${key}.uppercase" title="Großbuchstaben">AA</button></div>`;
-    return `<label class="st-row"><span>${esc(label)}</span>${input}</label>`;
-  }).join("")}</fieldset>`).join("") + `<fieldset><legend>Tastenkürzel (1. Folie jeder Gruppe)</legend>
+    return `<label class="st-row" data-row="${key}"><span>${esc(label)}</span>${input}</label>`;
+  }).join("")}${extra || ""}</fieldset>`).join("") + `<fieldset><legend>Tastenkürzel (1. Folie jeder Gruppe)</legend>
     <label class="st-row"><span>Tastenkürzel setzen</span><input type="checkbox" data-k="hotkeys_enabled" style="justify-self:start"></label>
     <div id="hk-rows"></div>
     <button type="button" class="btn small" id="hk-add">+ Gruppe</button>
@@ -1370,7 +1409,7 @@ function readHotkeyRows() {
 function fillStyleForm() {
   $("#st-form").querySelectorAll("input[data-k], select[data-k]").forEach(el => {
     const v = getPath(style, el.dataset.k);
-    if (el.type === "checkbox") el.checked = v; else el.value = v;
+    if (el.type === "checkbox") el.checked = v; else el.value = v ?? "";
   });
   // Unteroptionen von Kontur/Schatten nur aktiv, wenn eingeschaltet
   [["outline", ["outline_width", "outline_color"]], ["shadow", ["shadow_color", "shadow_blur", "shadow_distance", "shadow_opacity"]]]
@@ -1391,10 +1430,67 @@ function fillStyleForm() {
   });
   const sh = $('#st-form [data-k="shrink_to_fit"]');
   if (sh && para) sh.checked = true;
-  $("#st-form").querySelectorAll(".seg").forEach(seg =>
-    seg.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === getPath(style, seg.dataset.k))));
-  $("#st-form").querySelectorAll(".toggles button").forEach(b => b.classList.toggle("on", !!getPath(style, b.dataset.k)));
+  $("#st-form").querySelectorAll(".seg[data-k]").forEach(seg =>
+    seg.querySelectorAll("button").forEach(b => {
+      const on = b.dataset.v === getPath(style, seg.dataset.k);
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+    }));
+  $("#st-form").querySelectorAll(".toggles button").forEach(b => {
+    const on = !!getPath(style, b.dataset.k);
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+  });
+  fillTitleRows();
 }
+
+// Fieldset „Titelfolie“: geerbte Werte anzeigen, Akzentpunkt bei eigener Einstellung, Fehler, deaktiviert ohne Titelfolie.
+function fillTitleRows() {
+  const fsel = $('#st-form [data-k="title.font"]');
+  if (!fsel || !style.title) return;
+  const t = style.title, m = style.main, off = !style.title_slide;
+  fsel.options[0].textContent = `Wie Liedtext (${m.font})`;
+  const cb = $('#st-form [data-inherit="title.color"]'), col = $('#st-form [data-own="title.color"]');
+  cb.checked = t.color == null;
+  col.value = t.color ?? m.color;
+  col.disabled = off || t.color == null;
+  cb.parentElement.title = `Liedtext: ${m.color}`;
+  $("#st-form").querySelectorAll(".seg[data-k3]").forEach(seg => {
+    const k = seg.dataset.k3.slice(6), [yes, no] = seg.dataset.desc.split("|");
+    seg.querySelectorAll("button").forEach(b => {
+      const sel = TITLE_SEG3.find(o => o[0] === b.dataset.v)[2] === t[k];
+      b.classList.toggle("on", sel);
+      b.setAttribute("aria-checked", sel);
+      b.tabIndex = sel ? 0 : -1;
+      b.disabled = off;
+      if (b.dataset.v === "inherit") {
+        b.title = "Liedtext: " + (m[k] ? yes : no);
+        b.setAttribute("aria-label", `Liedtext (${m[k] ? yes : no})`);
+      }
+    });
+  });
+  $('#st-form [data-row="title_slide"]').closest("fieldset").querySelectorAll(".st-row").forEach(row => {
+    const key = row.dataset.row;
+    if (key === "title_slide") return;
+    if (key.startsWith("title.")) {
+      const k = key.slice(6), own = t[k] != null, err = titleErrors[k];
+      row.classList.toggle("own", own);
+      row.querySelector("span").title = own ? "eigene Einstellung" : "";
+      const ctl = row.querySelector("select, .seg, input[type=color]");
+      if (own) ctl.setAttribute("aria-description", "eigene Einstellung"); else ctl.removeAttribute("aria-description");
+      row.classList.toggle("err", !!err);
+      const box = row.nextElementSibling;
+      box.hidden = !err;
+      box.textContent = err || "";
+    }
+    row.style.opacity = off ? .5 : "";
+    row.querySelectorAll("input, select").forEach(el => { if (el !== col) el.disabled = off; });
+  });
+  $("#st-title-inherit").disabled = off;
+}
+function setTitle(key, value) {
+  style.title[key] = value;
+  delete titleErrors[key];
+}
+const inheritAllTitle = () => { style.title = Object.fromEntries(TITLE_KEYS.map(k => [k, null])); titleErrors = {}; };
 
 function styleChanged() {
   fillStyleForm();
@@ -1405,8 +1501,14 @@ function styleChanged() {
 }
 async function saveStyle() {
   clearTimeout(styleChanged.t);
+  const sentTitle = {...style.title};
   try {
     const res = await api("/api/export/settings", {method: "PUT", body: style});
+    // Vom Server verworfene Titelwerte (z. B. unbekannte Schrift) werden zu null = „wie Liedtext“.
+    TITLE_KEYS.forEach(k => {
+      if (sentTitle[k] != null && res.style.title?.[k] == null)
+        titleErrors[k] = `Fehler: ${TITLE_ERR[k] || "Wert ungültig"} – es bleibt ‚wie Liedtext‘.`;
+    });
     if (!drag) {  // während des Ziehens nicht mit dem (älteren) Serverstand überschreiben
       style = res.style;  // vom Server bereinigt (Grenzen etc.)
       fillStyleForm();
@@ -1416,9 +1518,14 @@ async function saveStyle() {
 }
 
 $("#st-form").addEventListener("input", e => {
+  const {inherit, own} = e.target.dataset;
+  if (inherit) { setTitle(inherit.slice(6), e.target.checked ? null : style.main.color); styleChanged(); return; }
+  if (own) { setTitle(own.slice(6), e.target.value); styleChanged(); return; }
   const el = e.target.closest("[data-k]"); if (!el || el.tagName === "DIV") return;
   let v = el.type === "checkbox" ? el.checked : el.value;
   if (el.type === "number") { if (el.value === "") return; v = Number(el.value); }
+  if (el.hasAttribute("data-null") && v === "") v = null;
+  if (el.dataset.k.startsWith("title.")) delete titleErrors[el.dataset.k.slice(6)];
   setPath(style, el.dataset.k, v);
   styleChanged();
 });
@@ -1432,6 +1539,9 @@ $("#st-form").addEventListener("click", e => {
     return;
   }
   if (b.classList.contains("hk-del")) { b.closest(".hk-row").remove(); readHotkeyRows(); return; }
+  if (b.id === "st-title-inherit") { inheritAllTitle(); styleChanged(); return; }
+  const s3 = b.closest(".seg[data-k3]");
+  if (s3) { setTitle(s3.dataset.k3.slice(6), TITLE_SEG3.find(o => o[0] === b.dataset.v)[2]); styleChanged(); return; }
   const seg = b.closest(".seg");
   if (!seg && !b.dataset.k) return;
   if (seg) setPath(style, seg.dataset.k, b.dataset.v);
@@ -1439,7 +1549,18 @@ $("#st-form").addEventListener("click", e => {
   styleChanged();
 });
 $("#st-form").addEventListener("input", e => { if (e.target.closest(".hk-row")) readHotkeyRows(); });
-$("#st-reset").onclick = () => { style = structuredClone(styleDefaults); renderHotkeyRows(); styleChanged(); };
+// Liedtext/An/Aus als Radiogruppe: Pfeiltasten wählen und fokussieren den Nachbarn
+$("#st-form").addEventListener("keydown", e => {
+  const b = e.target.closest(".seg[data-k3] button"); if (!b) return;
+  const btns = [...b.parentElement.querySelectorAll("button")], i = btns.indexOf(b);
+  const j = {ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: btns.length - 1}[e.key];
+  if (j === undefined) return;
+  e.preventDefault();
+  const next = btns[(j + btns.length) % btns.length];
+  next.click();
+  next.focus();
+});
+$("#st-reset").onclick = () => { style = structuredClone(styleDefaults); inheritAllTitle(); renderHotkeyRows(); styleChanged(); };
 
 /* Vorschau */
 let pvData = null;
@@ -1488,12 +1609,15 @@ const boxGeom = st => `left:${st.margin_left}px;top:${st.margin_top}px;` +
   `width:${1920 - st.margin_left - st.margin_right}px;height:${1080 - st.margin_top - st.margin_bottom}px;`;
 const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
-// Titelfolie: Schrift wie Liedtext, eigene Größen; mit title_center über die ganze Folienhöhe mittig (wie export.title_style).
+// Titelfolie: Liedtext-Stil mit eigener Größe, gesetzte title.*-Felder überlagern ihn (der Server liefert das als titleStyle);
+// mit title_center über die ganze Folienhöhe mittig (wie export.title_style).
 const titleStyle = st => st.title_center ? {...st, margin_top: 0, margin_bottom: 0, valign: "middle"} : st;
+const titleTextStyle = st => pvData?.titleStyle ||
+  {...st.main, size: st.title_size, ...Object.fromEntries(Object.entries(st.title || {}).filter(([, v]) => v != null))};
 function paraHtml(p, st) {
   if (p.kind === "spacer" || p.kind === "gap")
     return `<div class="p" style="font-size:calc(${p.kind === "gap" ? st.meta_size * 0.6 : st.pair_spacing}px * var(--k,1))">&nbsp;</div>`;
-  const ts = p.kind === "title" ? {...st.main, size: st.title_size}
+  const ts = p.kind === "title" ? titleTextStyle(st)
     : p.kind === "meta" ? {...st.main, size: st.meta_size, bold: false, italic: false, uppercase: false}
     : p.kind === "main" ? st.main : st.translation;
   return `<div class="p" style="${paraStyle(ts)}">${esc(p.text)}</div>`;
