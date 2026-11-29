@@ -377,15 +377,18 @@ def build_rtf(paragraphs: list[tuple[str, str]], style: ExportStyle | None = Non
 
     Aufbau wie von ProPresenter/Cocoa erzeugt: f0 = Hauptschrift, f1 = Hauptschrift ohne Schnitt (Rücksetzen –
     früher fest Helvetica, die es unter Windows nicht gibt: ProPresenter fragte dann nach einer Ersatzschrift),
-    f2 = Übersetzungsschrift, f3 = Schrift der Liedangaben (nur auf der Titelfolie); cf1/cf2 = Textfarben.
+    f2 = Übersetzungsschrift, f3 = Schrift der Liedangaben (nur auf der Titelfolie), f4 = Titelschrift (nur wenn
+    sie von f0 abweicht, Familie oder Schnitt); cf1/cf2 = Textfarben, die Titelfarbe kommt nur bei Abweichung hinzu.
+    Ohne eigene Titelformatierung (alle style.title-Felder None) ist die Ausgabe unverändert.
     """
     style = style or ExportStyle()
     if not paragraphs:
         return _RTF_EMPTY
     m, t = style.main, style.translation
-    title = replace(m, size=style.title_size)
+    title = effective_title_style(style)
     meta = replace(m, size=style.meta_size, bold=False, italic=False, uppercase=False)
     has_meta = any(kind == "meta" for kind, _ in paragraphs)
+    has_title = any(kind == "title" for kind, _ in paragraphs)
     fam = lambda ts: FONTS.get(ts.font, FONTS["Helvetica"])[1]
     colors = [m.color] + ([t.color] if t.color != m.color else [])
     cf_main, cf_trans = 1, (1 if t.color == m.color else 2)
@@ -393,6 +396,15 @@ def build_rtf(paragraphs: list[tuple[str, str]], style: ExportStyle | None = Non
     if style.outline:
         colors.append(style.outline_color)
         cf_outline = len(colors)
+    # Titelfolie: eigener Schrifteintrag / eigene Farbe nur, wenn sie vom Liedtext abweichen.
+    own_title_font = has_title and (fam(title), title.postscript()) != (fam(m), m.postscript())
+    cf_title = cf_main
+    if has_title and title.color != m.color:
+        if title.color in colors:
+            cf_title = colors.index(title.color) + 1
+        else:
+            colors.append(title.color)
+            cf_title = len(colors)
     # Zeichenabstand: \expnd in Viertelpunkt, \expndtw in Twips (1/20 pt)
     spacing = f"\\expnd{round(style.letter_spacing * 4)}\\expndtw{round(style.letter_spacing * 20)}"
 
@@ -402,7 +414,8 @@ def build_rtf(paragraphs: list[tuple[str, str]], style: ExportStyle | None = Non
         f"\\f0\\f{fam(m)}\\fcharset0 {m.postscript()};"
         f"\\f1\\f{fam(m)}\\fcharset0 {replace(m, bold=False, italic=False).postscript()};"
         f"\\f2\\f{fam(t)}\\fcharset0 {t.postscript()};"
-        + (f"\\f3\\f{fam(meta)}\\fcharset0 {meta.postscript()};" if has_meta else "") + "\n}\n"
+        + (f"\\f3\\f{fam(meta)}\\fcharset0 {meta.postscript()};" if has_meta else "")
+        + (f"\\f4\\f{fam(title)}\\fcharset0 {title.postscript()};" if own_title_font else "") + "\n}\n"
         "{\\colortbl;" + "".join("\\red{}\\green{}\\blue{};".format(*_rgb(c)) for c in colors) + "}\n"
         "{\\*\\expandedcolortbl;" + ";" * len(colors) + "}\n"
     )
@@ -423,7 +436,7 @@ def build_rtf(paragraphs: list[tuple[str, str]], style: ExportStyle | None = Non
         "trans": start_reset(t, "\\f2", cf_trans),
         "spacer": (f"\\fs{_fs(style.pair_spacing)} \\cf1 \\expnd0\\expndtw0\\kerning0\n",
                    "\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n"),
-        "title": start_reset(title, "\\f0", cf_main),
+        "title": start_reset(title, "\\f4" if own_title_font else "\\f0", cf_title),
         "meta": start_reset(meta, "\\f3", cf_main),
         "gap": (f"\\fs{_fs(style.meta_size * 0.6)} \\cf1 \\expnd0\\expndtw0\\kerning0\n",
                 "\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n"),
@@ -747,8 +760,12 @@ class Template:
         base.name = base.notes = ""
         self.base = base
 
-    def styled_cue(self, style: ExportStyle):
-        """Folienvorlage mit den Formatierungen aus style (Text kommt später ins RTF)."""
+    def styled_cue(self, style: ExportStyle, font: TextStyle | None = None):
+        """Folienvorlage mit den Formatierungen aus style (Text kommt später ins RTF).
+
+        font: Grundschrift des Textfelds (Standard style.main; für die Titelfolie die effektive Titelschrift).
+        """
+        font = font or style.main
         cue = copy.deepcopy(self.cue)
         slide = cue.actions[0].slide.presentation.base_slide
         r, g, b = _rgb(style.background)
@@ -779,8 +796,8 @@ class Template:
                 text.shadow.angle = 315
             attrs = text.attributes
             # Grundschrift des Textfelds = Hauptschrift (die Vorlage hat Helvetica Neue, die es unter Windows nicht gibt)
-            attrs.font.name = replace(style.main, bold=False, italic=False).postscript()
-            attrs.font.family = style.main.font
+            attrs.font.name = replace(font, bold=False, italic=False).postscript()
+            attrs.font.family = font.font
             attrs.font.size = style.main.size
             if style.outline:
                 attrs.stroke_width = style.outline_width
@@ -824,7 +841,7 @@ def song_to_presentation(song: Song, style: ExportStyle | None = None, key: str 
     style = style or ExportStyle()
     tpl = get_template()
     cue_tpl = tpl.styled_cue(style)
-    title_tpl = tpl.styled_cue(title_style(style))
+    title_tpl = tpl.styled_cue(title_style(style), font=effective_title_style(style))
     pres = copy.deepcopy(tpl.base)
     key = key or song.title or "Lied"
     pres.uuid.string = _uid(key)
@@ -901,6 +918,7 @@ def preview(song: Song, style: ExportStyle) -> dict:
     return {
         "title": song.title,
         "notes": arrangement_notes(order, section_labels(song)),
+        "titleStyle": asdict(effective_title_style(style)),  # effektiv (geerbt + eigene Titelfelder)
         "groups": [
             {"name": g.name, "hotkey": hotkey_for(g.name, style), "title": g.label == TITLE_LABEL,
              "color": "#%02x%02x%02x" % tuple(int(v * 255) for v in g.color),  # noqa: UP031  # Tupel-Formatierung; .format(*t) wäre bei anderer Tupellänge nicht gleichwertig
