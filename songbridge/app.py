@@ -51,6 +51,7 @@ from songbridge.propresenter import sync as pp_sync
 from songbridge.songs import songselect
 from songbridge.songs.sng import (
     EDITED_KEY,
+    Section,
     Song,
     bilingual_hints,
     build_sng,
@@ -495,9 +496,25 @@ def put_export_settings():
     return jsonify({"style": style.to_dict(), "rev": rev})
 
 
+SAMPLE_TITLE_MAX = 200
+
+
+def _sample_song(title: str) -> Song:
+    """Beispiellied für die Vorschau ohne Lied (Titelfolie mit Beispieltitel, z. B. für Claude/MCP)."""
+    return Song(title=title, author="Beispiel-Autor", copyright="Beispiel-Copyright",
+                sections=[Section("Verse 1", ["Erste Zeile des Liedtexts", "Zweite Zeile des Liedtexts"])])
+
+
 @app.post("/api/export/preview")
 def export_preview():
+    """Vorschau eines Liedes (``{id}``) – ohne ``id``, aber mit ``title``: Beispiellied mit diesem Titel."""
     data = request.get_json(silent=True) or {}
+    title = data.get("title") if isinstance(data, dict) else None
+    if isinstance(data, dict) and not data.get("id") and isinstance(title, str) and title.strip():
+        style = _style()
+        song = _sample_song(" ".join(title.split())[:SAMPLE_TITLE_MAX])
+        return jsonify({**pro_export.preview(song, style), "style": style.to_dict(),
+                        "exportName": song.title, "sample": True})
     path = song_path(str(data.get("id", "")))
     if not path.exists():
         return error("Lied nicht gefunden", 404)
