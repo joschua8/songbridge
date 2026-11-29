@@ -34,7 +34,7 @@ import requests
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 from songbridge import churchtools as dl
-from songbridge import credentials, paths, updater
+from songbridge import credentials, paths, settings_schema, settings_store, updater
 from songbridge.app_settings import (  # noqa: F401  (APP_SETTINGS_PATH/ALIASES_PATH: kept as app.* names)
     ALIASES_PATH,
     APP_SETTINGS_PATH,
@@ -70,6 +70,7 @@ BACKUP_DIR = Path(os.environ.get("PP_BACKUP_DIR", paths.DATA_DIR / "backup"))
 # Originalfassung bearbeiteter ChurchTools-Lieder (für „Original wiederherstellen“), gleicher relativer Pfad wie in songs/.
 ORIGINALS_DIR = paths.DATA_DIR / "backup" / "originale"
 REPLACED_DIR = paths.DATA_DIR / "backup" / "ersetzt"   # beim Hochladen/Erfassen ersetzte Lieder
+API_VERSION = 1  # Version der lokalen API (der MCP-Server gleicht sie ab, architecture.md 7.3)
 
 app = Flask(__name__, static_folder=None)
 
@@ -371,20 +372,43 @@ def _style() -> pro_export.ExportStyle:
     return pro_export.load_style()
 
 
+def _base_rev(body) -> str | None:
+    """Optionale Revision, auf der eine Änderung beruht: ``baseRev`` im Body, sonst Header ``If-Match``."""
+    if isinstance(body, dict) and isinstance(body.get("baseRev"), str) and body["baseRev"].strip():
+        return body["baseRev"].strip()
+    header = (request.headers.get("If-Match") or "").strip()
+    if header.startswith("W/"):
+        header = header[2:]
+    header = header.strip().strip('"').strip()
+    return header if header and header != "*" else None
+
+
+def _stale(exc: settings_store.StaleRevisionError, message: str, key: str, current: dict):
+    """409: der Stand im Browser ist veraltet – nichts gespeichert; aktueller Stand und Revision zurück."""
+    return jsonify({"error": message, "rev": exc.current_rev, key: current, "changedBy": ""}), 409
+
+
 @app.get("/api/export/settings")
 def get_export_settings():
     return jsonify({
         "style": pro_export.load_style().to_dict(),
         "defaults": pro_export.ExportStyle().to_dict(),
         "fonts": pro_export.font_choices(),
+        "rev": settings_store.rev("format"),
     })
 
 
 @app.put("/api/export/settings")
 def put_export_settings():
-    style = pro_export.ExportStyle.from_dict(request.get_json(silent=True))
-    pro_export.save_style(style)
-    return jsonify({"style": style.to_dict()})
+    body = request.get_json(silent=True)
+    style = pro_export.ExportStyle.from_dict(body)
+    try:
+        rev = settings_store.write_section("format", style, base_rev=_base_rev(body))
+    except settings_store.StaleRevisionError as exc:
+        return _stale(exc, "Die Formatierung wurde inzwischen geändert (z. B. von Claude). "
+                           "Bitte neu laden – deine Änderung wurde nicht gespeichert.",
+                      "style", settings_store.read_section("format"))
+    return jsonify({"style": style.to_dict(), "rev": rev})
 
 
 @app.post("/api/export/preview")
@@ -732,6 +756,7 @@ def playlist_library():
         "settings": settings.to_dict(),
         "silenceCount": len(playlist.silence_images(settings)),
         **_macros_info(settings),
+        "rev": settings_store.rev("playlist"),
     })
 
 
@@ -742,7 +767,8 @@ def _macros_info(settings) -> dict:
 
 @app.put("/api/playlist/settings")
 def put_playlist_settings():
-    settings = playlist.PlaylistSettings.from_dict(request.get_json(silent=True))
+    body = request.get_json(silent=True)
+    settings = playlist.PlaylistSettings.from_dict(body)
     if settings.show_root and not (Path(settings.show_root).expanduser() / "Libraries").is_dir():
         return error(f"Im Ordner „{settings.show_root}“ gibt es keinen Unterordner „Libraries“.")
     if settings.macros_file:
@@ -754,8 +780,38 @@ def put_playlist_settings():
         return error(f"Den Ordner „{settings.song_library}“ gibt es nicht.")
     if settings.silence_dir and not Path(settings.silence_dir).expanduser().is_dir():
         return error(f"Den Ordner „{settings.silence_dir}“ gibt es nicht.")
-    playlist.save_settings(settings)
+    try:
+        settings_store.write_section("playlist", settings, base_rev=_base_rev(body))
+    except settings_store.StaleRevisionError as exc:
+        return _stale(exc, "Die Playlist-Einstellungen wurden inzwischen geändert (z. B. von Claude). "
+                           "Bitte neu laden – deine Änderung wurde nicht gespeichert.",
+                      "settings", settings_store.read_section("playlist"))
     return playlist_library()
+
+
+@app.get("/api/settings/schema")
+def settings_schema_endpoint():
+    """Alle einstellbaren Felder mit Beschreibung, Grenzen und aktuellem Wert (für Claude/MCP).
+
+    Enthält nie Login-Token oder Passwort – nur, ob eines gespeichert ist. ``?section=format|playlist|general``
+    beschränkt die Felder auf einen Bereich.
+    """
+    section = request.args.get("section") or ""
+    if section and section not in settings_schema.SECTIONS:
+        return error(f"Unbekannter Bereich „{section}“ (erlaubt: {', '.join(settings_schema.SECTIONS)}).")
+    fields = settings_schema.describe(settings_store.read_all())
+    if section:
+        fields = [f for f in fields if f["path"].startswith(section + ".")]
+    cfg = load_app_settings()
+    return jsonify({
+        "apiVersion": API_VERSION,
+        "section": section,
+        "fields": fields,
+        "revs": settings_store.revs(),
+        "rev": settings_store.combined_rev(),
+        "passwordSaved": bool(credentials.load_password(cfg["ct_url"], cfg["ct_user"])),
+        "tokenSaved": bool(cfg["ct_token"]),
+    })
 
 
 def _media_files(row: dict, settings: playlist.PlaylistSettings, tmp: Path) -> list[Path]:
@@ -1054,7 +1110,8 @@ def pp_write():
 
 @app.get("/api/config")
 def config():
-    return jsonify({"defaultUrl": dl.DEFAULT_URL, "songsDir": str(SONGS_DIR), "version": updater.VERSION})
+    return jsonify({"defaultUrl": dl.DEFAULT_URL, "songsDir": str(SONGS_DIR), "version": updater.VERSION,
+                    "app": "SongBridge", "apiVersion": API_VERSION})
 
 
 # ------------------------------------------------------------------------ Updates

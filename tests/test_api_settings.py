@@ -17,7 +17,7 @@ from conftest import MemoryKeyring
 from flask.testing import FlaskClient
 
 from songbridge import app as app_module
-from songbridge import churchtools, credentials, updater
+from songbridge import churchtools, credentials, settings_schema, settings_store, updater
 from songbridge.propresenter import export, playlist
 
 GOOD_TOKEN = "good-token"
@@ -85,7 +85,7 @@ def test_get_export_settings_defaults(client: FlaskClient, data_dir: Path) -> No
     response = client.get("/api/export/settings")
     assert response.status_code == 200
     data = response.get_json()
-    assert set(data) == {"style", "defaults", "fonts"}
+    assert set(data) == {"style", "defaults", "fonts", "rev"}
     assert set(data["style"]) == EXPORT_KEYS
     assert data["style"] == data["defaults"] == export.ExportStyle().to_dict()
     assert data["style"]["main"] == TEXT_STYLE_DEFAULT
@@ -114,7 +114,7 @@ def test_put_export_settings_saves_and_returns_style(client: FlaskClient, data_d
     response = client.put("/api/export/settings", json=body)
     assert response.status_code == 200
     data = response.get_json()
-    assert set(data) == {"style"}
+    assert set(data) == {"style", "rev"}
     style = data["style"]
     assert style["main"] == {**TEXT_STYLE_DEFAULT, "bold": False, "font": "Arial"}
     assert style["title_size"] == 150
@@ -176,7 +176,7 @@ def test_put_export_settings_invalid_body_today_resets_to_defaults(client: Flask
 
 LIBRARY_KEYS = {
     "root", "detected", "libraries", "libraryDirs", "songDir", "songDirOk", "songDirCount", "docs", "settings",
-    "silenceCount", "macrosFile", "macros", "macrosError",
+    "silenceCount", "macrosFile", "macros", "macrosError", "rev",
 }
 PLAYLIST_SETTING_KEYS = {
     "add_lords_prayer", "add_silence", "convert_pdfs", "embed_songs", "fuzzy", "header_color", "include_before",
@@ -422,7 +422,7 @@ def test_get_config(client: FlaskClient, data_dir: Path) -> None:
     response = client.get("/api/config")
     assert response.status_code == 200
     assert response.get_json() == {"defaultUrl": "", "songsDir": str(data_dir / "songs"),
-                                   "version": updater.VERSION}
+                                   "version": updater.VERSION, "app": "SongBridge", "apiVersion": 1}
 
 
 # ------------------------------------------------------------------ /api/update
@@ -527,3 +527,147 @@ def test_put_update_settings_invalid_body_today_disables_auto(client: FlaskClien
     assert response.get_json()["auto"] is False
     stored = json.loads((data_dir / "app_settings.json").read_text(encoding="utf-8"))
     assert stored == {"ct_url": CT_URL, "ct_user": "", "ct_token": "", "auto_update": False}
+
+
+# ------------------------------------------------------------------ T16: rev / baseRev / schema
+
+STALE_FORMAT = ("Die Formatierung wurde inzwischen geändert (z. B. von Claude). "
+                "Bitte neu laden – deine Änderung wurde nicht gespeichert.")
+STALE_PLAYLIST = ("Die Playlist-Einstellungen wurden inzwischen geändert (z. B. von Claude). "
+                  "Bitte neu laden – deine Änderung wurde nicht gespeichert.")
+
+
+def test_export_settings_rev_matches_store_and_changes(client: FlaskClient, data_dir: Path) -> None:
+    rev0 = client.get("/api/export/settings").get_json()["rev"]
+    assert rev0 == settings_store.rev("format")
+    put = client.put("/api/export/settings", json={"lines_per_slide": 2}).get_json()
+    assert put["rev"] != rev0
+    assert client.get("/api/export/settings").get_json()["rev"] == put["rev"] == settings_store.rev("format")
+
+
+def test_put_export_settings_with_current_base_rev(client: FlaskClient, data_dir: Path) -> None:
+    rev = client.get("/api/export/settings").get_json()["rev"]
+    response = client.put("/api/export/settings", json={"lines_per_slide": 3, "baseRev": rev})
+    assert response.status_code == 200
+    assert response.get_json()["style"]["lines_per_slide"] == 3
+    assert "baseRev" not in json.loads((data_dir / "export_settings.json").read_text(encoding="utf-8"))
+
+
+def test_put_export_settings_stale_base_rev_is_409(client: FlaskClient, data_dir: Path) -> None:
+    """W1: the browser tab still has the old rev; a change made meanwhile (e.g. by Claude) survives."""
+    old_rev = client.get("/api/export/settings").get_json()["rev"]
+    client.put("/api/export/settings", json={"title_size": 150})  # change by someone else
+    before = _snapshot(data_dir / "export_settings.json")
+    response = client.put("/api/export/settings", json={"title_size": 99, "baseRev": old_rev})
+    assert response.status_code == 409
+    data = response.get_json()
+    assert set(data) == {"error", "rev", "style", "changedBy"}
+    assert data["error"] == STALE_FORMAT
+    assert data["changedBy"] == ""
+    assert data["style"]["title_size"] == 150
+    assert data["rev"] == client.get("/api/export/settings").get_json()["rev"] != old_rev
+    assert _snapshot(data_dir / "export_settings.json") == before
+
+
+@pytest.mark.parametrize("header", ['"{rev}"', "{rev}", 'W/"{rev}"'])
+def test_put_export_settings_if_match_header(client: FlaskClient, data_dir: Path, header: str) -> None:
+    rev = client.get("/api/export/settings").get_json()["rev"]
+    headers = {"If-Match": header.format(rev=rev)}
+    assert client.put("/api/export/settings", json={"lines_per_slide": 2}, headers=headers).status_code == 200
+    assert client.put("/api/export/settings", json={"lines_per_slide": 5}, headers=headers).status_code == 409
+    assert json.loads((data_dir / "export_settings.json").read_text(encoding="utf-8"))["lines_per_slide"] == 2
+
+
+@pytest.mark.parametrize("base_rev", [None, "", 5, "   "])
+def test_put_export_settings_without_usable_base_rev_behaves_as_before(client: FlaskClient, data_dir: Path,
+                                                                       base_rev: object) -> None:
+    client.put("/api/export/settings", json={"title_size": 150})
+    body: dict[str, Any] = {"title_size": 99}
+    if base_rev is not None:
+        body["baseRev"] = base_rev
+    response = client.put("/api/export/settings", json=body)
+    assert response.status_code == 200
+    assert response.get_json()["style"]["title_size"] == 99
+
+
+def test_playlist_library_rev_and_stale_put(client: FlaskClient, data_dir: Path) -> None:
+    old_rev = client.get("/api/playlist/library").get_json()["rev"]
+    assert old_rev == settings_store.rev("playlist")
+    put = client.put("/api/playlist/settings", json={"fuzzy": False, "baseRev": old_rev})
+    assert put.status_code == 200
+    new_rev = put.get_json()["rev"]
+    assert new_rev != old_rev
+    before = _snapshot(data_dir / "playlist_settings.json")
+    stale = client.put("/api/playlist/settings", json={"fuzzy": True, "baseRev": old_rev})
+    assert stale.status_code == 409
+    data = stale.get_json()
+    assert set(data) == {"error", "rev", "settings", "changedBy"}
+    assert data["error"] == STALE_PLAYLIST
+    assert data["rev"] == new_rev
+    assert data["settings"]["fuzzy"] is False
+    assert _snapshot(data_dir / "playlist_settings.json") == before
+    # Without baseRev the PUT still overwrites as before.
+    assert client.put("/api/playlist/settings", json={"fuzzy": True}).status_code == 200
+    assert client.get("/api/playlist/library").get_json()["settings"]["fuzzy"] is True
+
+
+def test_put_playlist_settings_path_error_before_rev_check(client: FlaskClient, tmp_path: Path) -> None:
+    missing = str(tmp_path / "fehlt")
+    response = client.put("/api/playlist/settings", json={"song_library": missing, "baseRev": "veraltet"})
+    assert response.status_code == 400
+    assert response.get_json()["error"] == f"Den Ordner „{missing}“ gibt es nicht."
+
+
+def test_rev_changes_when_file_is_written_elsewhere(client: FlaskClient, data_dir: Path) -> None:
+    """A change by another process (e.g. the MCP server, an import) makes the browser's rev stale."""
+    rev = client.get("/api/export/settings").get_json()["rev"]
+    _write_json(data_dir / "export_settings.json", {"title": {"bold": False}})
+    assert client.get("/api/export/settings").get_json()["rev"] != rev
+    assert client.put("/api/export/settings", json={"baseRev": rev}).status_code == 409
+
+
+def test_settings_schema_endpoint(client: FlaskClient, data_dir: Path, memory_keyring: MemoryKeyring) -> None:
+    _write_json(data_dir / "app_settings.json", {"ct_url": CT_URL, "ct_user": "max", "ct_token": "SECRET-TOKEN",
+                                                "auto_update": False})
+    credentials.save_password(CT_URL, "max", "SECRET-PW")
+    _write_json(data_dir / "export_settings.json", {"title": {"bold": False}})
+    response = client.get("/api/settings/schema")
+    assert response.status_code == 200
+    data = response.get_json()
+    assert set(data) == {"apiVersion", "section", "fields", "revs", "rev", "passwordSaved", "tokenSaved"}
+    assert data["apiVersion"] == 1 and data["section"] == ""
+    assert [f["path"] for f in data["fields"]] == [f.path for f in settings_schema.FIELDS]
+    by_path = {f["path"]: f for f in data["fields"]}
+    assert by_path["format.title.bold"]["value"] is False
+    assert by_path["format.title.font"]["value"] is None
+    assert by_path["format.title.font"]["inherited"] == "Helvetica"
+    assert by_path["general.ct_url"]["value"] == CT_URL and by_path["general.ct_url"]["readonly"] is True
+    assert by_path["general.auto_update"]["value"] is False
+    assert by_path["playlist.fuzzy"]["value"] is True
+    assert data["revs"] == settings_store.revs()
+    assert data["rev"] == settings_store.combined_rev()
+    assert data["passwordSaved"] is True and data["tokenSaved"] is True
+    text = response.get_data(as_text=True)
+    assert "SECRET" not in text and "ct_token" not in text
+    assert not any(f["path"].endswith(("token", "password")) for f in data["fields"])
+
+
+def test_settings_schema_defaults_do_not_write(client: FlaskClient, data_dir: Path) -> None:
+    data = client.get("/api/settings/schema").get_json()
+    assert data["passwordSaved"] is False and data["tokenSaved"] is False
+    assert data["revs"]["format"] == client.get("/api/export/settings").get_json()["rev"]
+    assert data["revs"]["playlist"] == client.get("/api/playlist/library").get_json()["rev"]
+    assert sorted(p.name for p in data_dir.iterdir()) == ["songs"], "GET must not write"
+
+
+@pytest.mark.parametrize("section", ["format", "playlist", "general"])
+def test_settings_schema_section_filter(client: FlaskClient, section: str) -> None:
+    data = client.get(f"/api/settings/schema?section={section}").get_json()
+    assert data["section"] == section
+    assert data["fields"] and all(f["path"].startswith(section + ".") for f in data["fields"])
+
+
+def test_settings_schema_unknown_section(client: FlaskClient) -> None:
+    response = client.get("/api/settings/schema?section=geheim")
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Unbekannter Bereich „geheim“ (erlaubt: format, playlist, general)."
