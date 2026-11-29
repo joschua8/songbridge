@@ -178,7 +178,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-1.1, AK-1.2, AK-1.3, AK-1.4, AK-1.5, AK-1.6, AK-1.8
   - Abhängig: T19, T17
 
-- [ ] **T21 UI: Karte „Sicherung & Wiederherstellung“**
+- [x] **T21 UI: Karte „Sicherung & Wiederherstellung“**
   - Beschreibung: Karte am Ende des Einstellungs-Grids; Export-Button mit Ladezustand und
     Erfolgstext (enthalten/nicht enthalten); Import-Button mit verstecktem File-Input,
     Vorabprüfung Größe/Typ; Fehler-Notices (kaputt/fremd/ungültig, max. 5 Fehler).
