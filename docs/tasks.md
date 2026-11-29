@@ -100,14 +100,14 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-1.6, AK-0.4
   - Abhängig: T08, T09
 
-- [ ] **T12 App-Einstellungen in eigenes Modul**
+- [x] **T12 App-Einstellungen in eigenes Modul**
   - Beschreibung: `load_app_settings`, `save_app_settings`, `load_aliases`, neu `save_aliases` nach
     `songbridge/app_settings.py`; `app.py` importiert sie (Namen in `app` bleiben erhalten).
   - Dateien: `songbridge/app_settings.py`, `songbridge/app.py`, `tests/conftest.py` (PATH_ATTRS)
   - AK: AK-1.2 (Voraussetzung), AK-0.4
   - Abhängig: T11
 
-- [ ] **T13 Datenmodell Titelfolie**
+- [x] **T13 Datenmodell Titelfolie**
   - Beschreibung: `TitleStyle` (alle Felder `None`), `ExportStyle.title`, `_title_style()` in
     `from_dict`, `effective_title_style()`. Tests: alte Datei ohne `title` lädt mit `None`;
     `to_dict` enthält `title` mit `null`; ungültige Werte → `None`.
