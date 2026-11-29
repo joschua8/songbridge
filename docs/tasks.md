@@ -226,7 +226,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.4
   - Abhängig: T16 · ∥ T18, T19, T24, T27
 
-- [ ] **T26 Endpunkte für Claude und Port-Datei**
+- [x] **T26 Endpunkte für Claude und Port-Datei**
   - Beschreibung: `PATCH /api/settings/fields`, `GET /api/changes`, `POST /api/changes/<id>/undo`,
     `GET /api/mcp/info` (echter Programmpfad, Snippets, `lastSeen`); `runtime.json` in `main()`
     schreiben/löschen; `lastSeen` aus Header `X-SongBridge-Client`.
