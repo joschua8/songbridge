@@ -252,7 +252,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.6
   - Abhängig: T27, T26
 
-- [ ] **T29 MCP-Werkzeuge**
+- [x] **T29 MCP-Werkzeuge**
   - Beschreibung: `songbridge/mcp/tools.py` mit den 10 Werkzeugen aus architecture.md 7.4
     (Beschreibung, `inputSchema`, Handler, Antworttexte „vorher → nachher“ + Änderungsnummer).
     Tests: kein Werkzeug mit „delete“/„remove“/„write_library“; `get_settings` zeigt nur
