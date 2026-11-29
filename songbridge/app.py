@@ -35,7 +35,14 @@ from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 from songbridge import churchtools as dl
 from songbridge import credentials, paths, updater
-from songbridge.fileio import atomic_write_json
+from songbridge.app_settings import (  # noqa: F401  (APP_SETTINGS_PATH/ALIASES_PATH: kept as app.* names)
+    ALIASES_PATH,
+    APP_SETTINGS_PATH,
+    load_aliases,
+    load_app_settings,
+    save_aliases,
+    save_app_settings,
+)
 from songbridge.propresenter import export as pro_export
 from songbridge.propresenter import playlist
 from songbridge.propresenter import sync as pp_sync
@@ -59,20 +66,10 @@ from songbridge.songs.sng import (
 BASE_DIR = paths.RES_DIR
 SONGS_DIR = Path(os.environ.get("SONGS_DIR", paths.DATA_DIR / "songs")).resolve()
 REPORT_NAME = "fehlende_sng.csv"
-APP_SETTINGS_PATH = Path(os.environ.get("APP_SETTINGS", paths.DATA_DIR / "app_settings.json"))
 BACKUP_DIR = Path(os.environ.get("PP_BACKUP_DIR", paths.DATA_DIR / "backup"))
 # Originalfassung bearbeiteter ChurchTools-Lieder (für „Original wiederherstellen“), gleicher relativer Pfad wie in songs/.
 ORIGINALS_DIR = paths.DATA_DIR / "backup" / "originale"
-REPLACED_DIR = paths.DATA_DIR / "backup" / "ersetzt"
-ALIASES_PATH = paths.DATA_DIR / "pp_aliases.json"  # gelöschte Duplikate -> behaltene Präsentation (für den Abgleich)
-
-
-def load_aliases() -> dict[str, str]:
-    try:
-        data = json.loads(ALIASES_PATH.read_text(encoding="utf-8"))
-        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}   # beim Hochladen/Erfassen ersetzte Lieder
+REPLACED_DIR = paths.DATA_DIR / "backup" / "ersetzt"   # beim Hochladen/Erfassen ersetzte Lieder
 
 app = Flask(__name__, static_folder=None)
 
@@ -459,25 +456,7 @@ def export_zip():
 # ------------------------------------------------------------------ Einstellungen
 
 
-def load_app_settings() -> dict:
-    """ChurchTools-Adresse, Benutzername und (nur wenn gewünscht) Login-Token."""
-    data = {"ct_url": dl.DEFAULT_URL, "ct_user": "", "ct_token": "", "auto_update": True}
-    try:
-        saved = json.loads(APP_SETTINGS_PATH.read_text(encoding="utf-8"))
-        if isinstance(saved, dict):
-            data.update({k: str(saved[k]).strip() for k in data if isinstance(saved.get(k), str)})
-            if isinstance(saved.get("auto_update"), bool):
-                data["auto_update"] = saved["auto_update"]
-    except (OSError, ValueError):
-        pass
-    return data
-
-
-def save_app_settings(**changes) -> dict:
-    changes = {k: v if isinstance(v, bool) else (v or "").strip() for k, v in changes.items()}
-    data = {**load_app_settings(), **changes}
-    atomic_write_json(APP_SETTINGS_PATH, data, mode=0o600)  # enthält ggf. den Login-Token
-    return data
+# load_app_settings / save_app_settings: songbridge/app_settings.py
 
 
 # --------------------------------------------------------- ChurchTools-Anmeldung
@@ -1032,7 +1011,7 @@ def pp_duplicates_delete():
             aliases[pp_sync.alias_key(deleted.stem)] = playlist.nfc(kept.name)
             aliases[pp_sync.alias_key(pp_sync.base_title(deleted.stem))] = playlist.nfc(kept.name)
     if aliases:
-        atomic_write_json(ALIASES_PATH, aliases, indent=1, sort_keys=True)
+        save_aliases(aliases)
     return jsonify({"moved": moved, "failed": failed, "backup": str(folder) if folder else ""})
 
 

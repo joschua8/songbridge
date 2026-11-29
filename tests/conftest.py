@@ -46,7 +46,7 @@ import keyring.errors  # noqa: E402
 from flask.testing import FlaskClient  # noqa: E402
 
 from songbridge import app as app_module  # noqa: E402
-from songbridge import credentials, paths  # noqa: E402
+from songbridge import app_settings, credentials, paths  # noqa: E402
 from songbridge.propresenter import export, playlist  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -59,11 +59,13 @@ PATH_ATTRS: list[tuple[object, str, str]] = [
     (export, "SETTINGS_PATH", "export_settings.json"),
     (playlist, "SETTINGS_PATH", "playlist_settings.json"),
     (app_module, "SONGS_DIR", "songs"),
-    (app_module, "APP_SETTINGS_PATH", "app_settings.json"),
+    (app_module, "APP_SETTINGS_PATH", "app_settings.json"),  # re-exported name; app_settings reads its own
     (app_module, "BACKUP_DIR", "backup"),
     (app_module, "ORIGINALS_DIR", "backup/originale"),
     (app_module, "REPLACED_DIR", "backup/ersetzt"),
-    (app_module, "ALIASES_PATH", "pp_aliases.json"),
+    (app_module, "ALIASES_PATH", "pp_aliases.json"),  # re-exported name; app_settings reads its own
+    (app_settings, "APP_SETTINGS_PATH", "app_settings.json"),
+    (app_settings, "ALIASES_PATH", "pp_aliases.json"),
     (credentials, "FILE_PATH", "credentials.json"),
 ]
 
