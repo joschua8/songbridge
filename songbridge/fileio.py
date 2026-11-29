@@ -58,6 +58,13 @@ def _replace(src: Path, dst: Path) -> None:
     os.replace(src, dst)
 
 
+def replace(src: Path, dst: Path) -> None:
+    """Public ``os.replace`` for other writers (config import): per-target lock plus PermissionError retry."""
+    dst = Path(dst)
+    with _lock_for(dst):
+        _replace(Path(src), dst)
+
+
 def _temp_path(path: Path) -> Path:
     """Unique temporary name next to ``path`` (distinct per process, thread and call)."""
     with _counter_lock:

@@ -430,3 +430,28 @@ def test_main_writes_runtime_file_and_registers_cleanup(data_dir: Path, monkeypa
     assert seen["atexit"] is app_module.remove_runtime_file
     seen["atexit"]()
     assert not (data_dir / "runtime.json").exists()
+
+
+def test_main_starts_even_if_runtime_file_fails(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review M4: runtime.json ist nur Komfort – ein OSError darf den Start nicht verhindern."""
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(app_module.sys, "argv", ["songbridge", "--port", "5078", "--no-browser"])
+    monkeypatch.setattr(app_module, "_update_on_start", lambda args: None)
+    monkeypatch.setattr(app_module, "_port_in_use", lambda port: False)
+    monkeypatch.setattr(app_module.updater, "can_update", lambda: (False, ""))
+    monkeypatch.setattr(app_module.atexit, "register", lambda fn: None)
+
+    def broken(port: int) -> Path:
+        raise PermissionError("gesperrt")
+
+    monkeypatch.setattr(app_module, "write_runtime_file", broken)
+    monkeypatch.setattr(app_module.app, "run", lambda **kw: seen.setdefault("run", kw))
+    import logging
+
+    import flask.cli
+    monkeypatch.setattr(flask.cli, "show_server_banner", flask.cli.show_server_banner)
+    werkzeug_log = logging.getLogger("werkzeug")
+    monkeypatch.setattr(werkzeug_log, "level", werkzeug_log.level)
+    monkeypatch.setitem(app_module.app.config, "SONGBRIDGE_PORT", None)
+    app_module.main()
+    assert seen["run"]["port"] == 5078

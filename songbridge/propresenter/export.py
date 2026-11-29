@@ -213,9 +213,9 @@ class ExportStyle:
         style.shadow_blur = _clamp(style.shadow_blur, 0, 50)
         style.shadow_distance = _clamp(style.shadow_distance, 0, 100)
         style.shadow_opacity = _clamp(style.shadow_opacity, 0, 1)
-        # Ganzzahl (int-Standardwert, s. _coerce): kleinster speicherbarer Wert ist 1, nicht 0,5 – sonst würde
-        # aus 0,5 still 0 (unter dem Minimum des Feldregisters, die eigene Sicherung wäre nicht importierbar).
-        style.outline_width = _clamp(style.outline_width, 1, 20)
+        # Ganzzahl (int-Standardwert, s. _coerce). Wie bisher wird 0,5 zu 0 (int(0.5)); der Bereich 0…20
+        # entspricht dem bisherigen Exportverhalten (Regression M1 vermieden).
+        style.outline_width = _clamp(style.outline_width, 0, 20)
         style.letter_spacing = _clamp(style.letter_spacing, -10, 50)
         style.line_spacing = _clamp(style.line_spacing, 0.5, 3)
         for name in ("shadow_color", "outline_color"):

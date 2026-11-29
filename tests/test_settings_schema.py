@@ -151,12 +151,12 @@ def test_int_kind_iff_loader_drops_fractions(f: Field) -> None:
     assert kept == (f.kind == "float"), f.path
 
 
-# Grenzen wie export.ExportStyle.from_dict / _text_style klemmen. outline_width: ganze Zahl, kleinster Wert 1.
+# Grenzen wie export.ExportStyle.from_dict / _text_style klemmen. outline_width: ganze Zahl, kleinster Wert 0 (wie bisher).
 CLAMPS = {
     "format.lines_per_slide": (1, 12), "format.pairs_per_slide": (1, 6), "format.pair_spacing": (0, 200),
     "format.title_size": (8, 300), "format.meta_size": (8, 300), "format.box_opacity": (0, 1),
     "format.shadow_blur": (0, 50), "format.shadow_distance": (0, 100), "format.shadow_opacity": (0, 1),
-    "format.outline_width": (1, 20), "format.letter_spacing": (-10, 50), "format.line_spacing": (0.5, 3),
+    "format.outline_width": (0, 20), "format.letter_spacing": (-10, 50), "format.line_spacing": (0.5, 3),
     "format.main.size": (8, 300), "format.translation.size": (8, 300),
     "format.margin_top": (0, export.SLIDE_H - 50), "format.margin_bottom": (0, export.SLIDE_H - 50),
     "format.margin_left": (0, export.SLIDE_W - 50), "format.margin_right": (0, export.SLIDE_W - 50),
@@ -197,7 +197,7 @@ def test_range_message_german() -> None:
 
 def test_int_rejects_fraction_accepts_integral_float() -> None:
     err = validate("format.outline_width", 2.5)
-    assert err is not None and "ganze Zahl von 1 bis 20" in err.message
+    assert err is not None and "ganze Zahl von 0 bis 20" in err.message
     assert validate("format.main.size", 85.0) is None
     assert validate("format.box_opacity", 0.55) is None
     assert validate("format.box_opacity", 1) is None

@@ -36,7 +36,7 @@ SAMPLE_TITLE = "Beispieltitel"
 EXPORTS_DIRNAME = "exports"
 DIFF_LINES_PER_SECTION = 40
 SECTIONS = ("format", "playlist", "general")
-BUNDLE_SECTIONS = ("format", "playlist", "paths", "churchtools", "updates", "aliases")
+BUNDLE_SECTIONS = ("format", "playlist", "paths", "updates", "aliases")  # ohne churchtools (E8)
 SECTION_LABELS = {"format": "Formatierung (Export & Folien)", "playlist": "Playlist, Pfade und Makro-Regeln",
                   "general": "Allgemein (ChurchTools-Adresse/-Benutzer, Updates)"}
 SOURCE_LABELS = {"mcp": "Claude", "ui": "SongBridge-Oberfläche"}
@@ -326,7 +326,8 @@ aufgerufen, dem Nutzer die Vorschau gezeigt und er ausdrücklich zugestimmt hat 
 nie auf eigene Faust.
 file_path: dieselbe Datei wie in der Vorschau. current_rev: der Wert aus der Vorschau (wurde seitdem etwas
 geändert, kommt ein Fehler; dann Vorschau erneut zeigen). sections (optional): nur diese Bereiche übernehmen –
-format, playlist, paths, churchtools, updates, aliases; ohne sections alle Bereiche der Datei.
+format, playlist, paths, updates, aliases; ohne sections alle Bereiche der Datei außer dem ChurchTools-Zugang
+(den kann nur der Nutzer selbst in SongBridge importieren).
 Vorher wird automatisch eine Sicherung angelegt; zurück geht es in SongBridge unter Einstellungen → Sicherung
 → Wiederherstellen (nicht über songbridge_undo_change)."""
 

@@ -158,7 +158,7 @@ _FORMAT: list[Field] = [
           minimum=0, maximum=1),
     Field("format.outline", "bool", "Kontur um die Schrift", "Kontur (Umriss) um die Buchstaben."),
     # Lader rundet auf eine ganze Zahl (int-Standardwert) und klemmt auf 1…20.
-    Field("format.outline_width", "int", "Kontur: Stärke", "Stärke der Kontur in Punkt.", minimum=1, maximum=20, unit="pt"),
+    Field("format.outline_width", "int", "Kontur: Stärke", "Stärke der Kontur in Punkt.", minimum=0, maximum=20, unit="pt"),
     Field("format.outline_color", "color", "Kontur: Farbe", "Farbe der Kontur als #rrggbb."),
     Field("format.letter_spacing", "int", "Zeichenabstand", "Zusätzlicher Zeichenabstand in Punkt, negativ = enger.",
           minimum=-10, maximum=50, unit="pt"),

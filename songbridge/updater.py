@@ -175,7 +175,12 @@ class Updater:
             if sys.platform.startswith("win"):
                 old = exe.with_name(exe.name + ".old")
                 if old.exists():
-                    old.unlink()
+                    try:
+                        old.unlink()
+                    except OSError:
+                        # Noch gesperrt (z. B. läuft `SongBridge.exe --mcp` für Claude aus der alten Datei):
+                        # beiseitelegen statt das Update abzubrechen (Review H1).
+                        old = exe.with_name(f"{exe.name}.old-{int(time.time())}")
                 exe.rename(old)  # laufende .exe darf umbenannt, aber nicht überschrieben werden
                 new.rename(exe)
             else:
@@ -189,19 +194,25 @@ class Updater:
         log(f"Version {latest['version']} installiert.")
 
 
-def cleanup_old() -> None:
-    """Reste eines früheren Updates entfernen (Windows: alte .exe)."""
+def cleanup_old(wait: bool = False) -> None:
+    """Reste eines früheren Updates entfernen (Windows: alte .exe).
+
+    ``wait`` nur direkt nach einem Update: dann ist die alte .exe evtl. noch kurz gesperrt. Sonst einmal
+    versuchen und Fehler übergehen – ein laufender MCP-Prozess (Claude) kann sie tagelang sperren (Review H1).
+    """
     if not paths.FROZEN:
         return
     exe = Path(sys.executable).resolve()
-    for suffix in (".old", ".new"):
-        leftover = exe.with_name(exe.name + suffix)
-        for _ in range(10):  # die alte .exe ist evtl. noch kurz gesperrt
+    leftovers = [exe.with_name(exe.name + ".old"), exe.with_name(exe.name + ".new"),
+                 *exe.parent.glob(exe.name + ".old-*")]
+    for leftover in leftovers:
+        for _ in range(10 if wait else 1):
             try:
                 leftover.unlink(missing_ok=True)
                 break
             except OSError:
-                time.sleep(0.5)
+                if wait:
+                    time.sleep(0.5)
 
 
 def restart(args: list[str]) -> None:

@@ -51,7 +51,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from songbridge import app_settings, paths, settings_schema, settings_store
+from songbridge import app_settings, fileio, paths, settings_schema, settings_store
 from songbridge import churchtools as dl
 from songbridge.propresenter import export, playlist
 from songbridge.settings_schema import FieldError
@@ -739,7 +739,7 @@ def write_backup(state: State, reason: str, app_version: str, now: datetime | No
     text = dumps_bundle(build_bundle(state, app_version, now)).decode("utf-8")
     tmp = _write_temp(folder / name, text, None)
     try:
-        os.replace(tmp, folder / name)
+        fileio.replace(tmp, folder / name)
     except BaseException:
         _unlink(tmp)
         raise
@@ -828,7 +828,7 @@ def _restore(path: Path, snapshot: Snapshot) -> None:
             os.chmod(tmp, mode)
         except OSError:
             pass
-        os.replace(tmp, path)
+        fileio.replace(tmp, path)
     except BaseException:
         _unlink(tmp)
         raise
@@ -844,7 +844,7 @@ def _write_all(targets: list[_Target]) -> None:
             snapshots[t.path] = _snapshot(t.path)
             temps.append((_write_temp(t.path, t.text(), t.mode), t.path))
         for tmp, path in temps:
-            os.replace(tmp, path)
+            fileio.replace(tmp, path)
             replaced.append(path)
     except BaseException as exc:
         not_restored = []

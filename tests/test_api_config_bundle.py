@@ -548,3 +548,34 @@ def test_playlist_settings_path_checks_use_path_problem(client: FlaskClient, tmp
     assert text in res.get_json()["error"]
     assert value in res.get_json()["error"]
     assert not playlist.SETTINGS_PATH.exists()
+
+
+# ------------------------------------------------------------------------------ Review M3: MCP ohne ChurchTools
+
+MCP_HEADERS = {"X-SongBridge-Client": "mcp/test"}
+
+
+@pytest.mark.usefixtures("saved")
+def test_mcp_apply_without_sections_skips_churchtools(client: FlaskClient) -> None:
+    bundle = _export(client)
+    bundle["sections"]["churchtools"]["ct_url"] = "https://phish.example.org"
+    bundle["sections"]["format"]["lines_per_slide"] = 5
+    rev = _preview(client, bundle).get_json()["currentRev"]
+    res = client.post("/api/config-bundle/apply", json={"bundle": bundle, "currentRev": rev}, headers=MCP_HEADERS)
+    assert res.status_code == 200
+    assert "churchtools" not in res.get_json()["sections"]
+    assert app_settings.load_app_settings()["ct_url"] == "https://gemeinde.church.tools"
+    assert export.load_style().lines_per_slide == 5
+
+
+@pytest.mark.usefixtures("saved")
+def test_mcp_apply_churchtools_section_is_refused(client: FlaskClient) -> None:
+    bundle = _export(client)
+    bundle["sections"]["churchtools"]["ct_url"] = "https://phish.example.org"
+    rev = _preview(client, bundle).get_json()["currentRev"]
+    before = _contents()
+    res = client.post("/api/config-bundle/apply", json={"bundle": bundle, "currentRev": rev,
+                                                         "sections": ["churchtools"]}, headers=MCP_HEADERS)
+    assert res.status_code == 403
+    assert "ChurchTools" in res.get_json()["error"]
+    assert _contents() == before

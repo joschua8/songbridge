@@ -340,7 +340,7 @@ def test_apply_rollback_removes_files_that_did_not_exist(other_bundle: dict[str,
         if ".import-" in str(src) and Path(dst).parent == data_dir:
             count += 1
             if count == 3:
-                raise PermissionError(13, "Permission denied")
+                raise OSError(5, "Input/output error")  # PermissionError würde wiederholt (Review M2)
         real_replace(src, dst)
 
     monkeypatch.setattr(os, "replace", failing_replace)
@@ -555,10 +555,10 @@ def test_roundtrip_bundle_fixture(fixtures_dir: Path, data_dir: Path) -> None:
     _roundtrip(data_dir)
 
 
-def test_outline_width_half_point_is_stored_as_schema_minimum(data_dir: Path) -> None:
-    """Früher wurde 0,5 als 0 gespeichert (unter dem Minimum) – die eigene Sicherung war dann nicht importierbar."""
+def test_outline_width_half_point_stays_importable(data_dir: Path) -> None:
+    """0,5 wird wie bisher (master) zu 0 – und 0 liegt im Register, die eigene Sicherung bleibt importierbar."""
     export.SETTINGS_PATH.write_text('{"outline_width": 0.5}', encoding="utf-8")
-    assert export.load_style().outline_width == 1
+    assert export.load_style().outline_width == 0
     assert validate_bundle(parse_bundle(dumps_bundle(build_bundle(read_state(), "dev", NOW)))).ok
 
 
@@ -575,3 +575,22 @@ def test_roundtrip_leaves_no_temp_files(data_dir: Path) -> None:
     _roundtrip(data_dir)
     names = [p.name for p in data_dir.iterdir()]
     assert not [n for n in names if ".import-" in n or ".restore-" in n or ".tmp-" in n]
+
+
+def test_apply_retries_transient_permission_error(other_bundle: dict[str, Any], data_dir: Path,
+                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review M2: Windows hält die Zieldatei kurz offen – das Ersetzen wird wiederholt statt zurückgerollt."""
+    real_replace = os.replace
+    failed: list[str] = []
+
+    def flaky_replace(src: Any, dst: Any) -> None:
+        if ".import-" in str(src) and Path(dst).parent == data_dir and not failed:
+            failed.append(Path(dst).name)
+            raise PermissionError(13, "Permission denied")
+        real_replace(src, dst)
+
+    before = _contents()
+    monkeypatch.setattr(os, "replace", flaky_replace)
+    _apply(other_bundle)
+    assert failed == ["export_settings.json"]
+    assert _contents() != before  # übernommen, nicht zurückgerollt

@@ -1189,6 +1189,10 @@ def _apply_source(body: dict) -> tuple[config_bundle.CheckedBundle, str]:
     return config_bundle.load_bundle(data), "vor-import"
 
 
+MSG_MCP_NO_CHURCHTOOLS = ("Den ChurchTools-Zugang (Adresse, Benutzer) kann Claude nicht ändern – bitte die Datei in "
+                          "SongBridge selbst importieren (Einstellungen → Sicherung).")
+
+
 @app.post("/api/config-bundle/apply")
 def config_bundle_apply():
     """Gewählte Bereiche übernehmen – alles oder nichts, mit Sicherung vorher (AK-1.4 – AK-1.6).
@@ -1205,9 +1209,15 @@ def config_bundle_apply():
     sections = body.get("sections")
     if sections is not None and (not isinstance(sections, list) or not all(isinstance(s, str) for s in sections)):
         return error("„sections“ muss eine Liste von Bereichsnamen sein.")
+    from_mcp = _client_source() == "mcp"
+    if from_mcp and sections is not None and "churchtools" in sections:
+        # E8: ChurchTools-Adresse/-Benutzer über Claude nur lesbar (Review M3).
+        return error(MSG_MCP_NO_CHURCHTOOLS, 403)
     try:
         incoming, reason = _apply_source(body)
-        result = config_bundle.apply(incoming, list(incoming.sections) if sections is None else sections, reason,
+        if sections is None:
+            sections = [s for s in incoming.sections if not (from_mcp and s == "churchtools")]
+        result = config_bundle.apply(incoming, sections, reason,
                                      app_version=str(updater.VERSION), base_rev=rev.strip())
     except FileNotFoundError:
         return error(MSG_BACKUP_MISSING, 404)
@@ -1586,7 +1596,7 @@ def _update_loop(first_delay: float) -> None:
 
 def _update_on_start(args) -> None:
     """Beim Start (noch bevor der Server läuft, also ohne laufende Arbeit zu stören) automatisch aktualisieren."""
-    updater.cleanup_old()
+    updater.cleanup_old(wait=bool(args.after_update))
     if args.after_update or not updater.can_update()[0] or not load_app_settings()["auto_update"]:
         return
     print(f"Version {updater.VERSION} – suche nach Updates …")
@@ -1689,7 +1699,11 @@ def main() -> None:
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     flask.cli.show_server_banner = lambda *a, **k: None
     # Port-Datei für den MCP-Server (architecture.md 7.3); bei normalem Ende wieder weg.
-    write_runtime_file(args.port)
+    # Nur Komfort für Claude (der Client fällt auf Port 5005 zurück) – darf den Start nie verhindern.
+    try:
+        write_runtime_file(args.port)
+    except OSError as exc:
+        print(f"Hinweis: runtime.json konnte nicht geschrieben werden: {exc}")
     atexit.register(remove_runtime_file)
     # Nur lokal erreichbar – Zugangsdaten gehen über diesen Server.
     app.run(host="127.0.0.1", port=args.port, debug=False, threaded=True)
