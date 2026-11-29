@@ -7,7 +7,7 @@
 // Env: PYTHON (default: python3), SCREENSHOT_DIR (optional: save screenshots there).
 import {join} from "node:path";
 import assert from "node:assert/strict";
-import {chromium, startSongBridge, watchPage} from "./helpers.mjs";
+import {chromium, openView, startSongBridge, watchPage} from "./helpers.mjs";
 
 const shots = process.env.SCREENSHOT_DIR;
 const {base, stop} = await startSongBridge();
@@ -21,11 +21,9 @@ try {
   let puts = 0;
   page.on("request", r => { if (r.method() === "PUT" && r.url().endsWith("/api/export/settings")) puts++; });
 
-  await page.goto(base + "/");
   // Directly to "Export & Formatierung" (the ProPresenter area would first open "Abgleich", which
   // answers 400 without a configured ProPresenter library).
-  await page.waitForFunction(() => typeof showTab === "function");
-  await page.evaluate(() => showTab("export"));
+  await openView(page, base, "export");
   await page.waitForSelector('#st-form .seg[data-k3="title.bold"]');
   await page.waitForSelector("#pv-slides .stage[data-title] .p");
 

@@ -54,3 +54,11 @@ export function watchPage(page, {ignore = () => false} = {}) {
   page.on("response", r => { if (r.status() >= 400) console.log("HTTP", r.status(), r.request().method(), r.url()); });
   return errors;
 }
+
+// Opens the app and switches to a view once the start-up code has shown its first view (otherwise the
+// start-up's own showTab() could switch back to "Lieder" after ours). Needs a fresh browser context.
+export async function openView(page, base, view) {
+  await page.goto(base + "/");
+  await page.waitForFunction(() => typeof showTab === "function" && localStorage.getItem("tab") !== null);
+  await page.evaluate(v => showTab(v), view);
+}

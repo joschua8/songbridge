@@ -330,6 +330,35 @@ details.token summary { cursor: pointer; font-size: 13px; color: var(--muted); m
 #s-cfg-msg { margin-top: 12px; }
 #s-cfg-msg .notice { margin-bottom: 8px; }
 #s-cfg-msg ul { margin: 6px 0 0; padding-left: 18px; }
+.cfg-paths li { margin-top: 4px; }
+.cfg-paths code { overflow-wrap: anywhere; }
+.cfg-paths .linkbtn { margin-left: 6px; }
+
+/* Import-Vorschau (design-spec 3.2): natives <dialog> */
+.dialog { max-width: 560px; width: calc(100% - 32px); padding: 0; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--panel); color: var(--text); box-shadow: 0 2px 6px rgba(0,0,0,.12), 0 12px 40px rgba(0,0,0,.25); }
+.dialog::backdrop { background: rgba(0,0,0,.55); }
+.dialog .dlg-body { padding: 20px; max-height: calc(100vh - 160px); overflow-y: auto; }
+.dialog h3 { margin: 0 0 4px; font-size: 16px; }
+.dialog .dlg-meta { font-size: 13px; margin: 0 0 12px; }
+.dialog .rows { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; }
+.dialog .rows > li.off { opacity: .6; }
+.dialog .rows > li:hover { background: none; }
+.dialog .rows label.ttl { cursor: pointer; }
+.dialog .rows li.off label.ttl { cursor: default; }
+.dialog .rows details { margin-top: 4px; }
+.dialog .rows summary { font-size: 12px; color: var(--accent); cursor: pointer; width: max-content; list-style: none; }
+.dialog .rows summary::-webkit-details-marker { display: none; }
+.dialog .rows details[open] summary .arr { display: inline-block; transform: rotate(90deg); }
+.dialog .ldiff .ch { padding: 2px 4px; }
+.dialog .ldiff .ch b { font-weight: 600; font-family: -apple-system, "Segoe UI", system-ui, sans-serif; }
+.dialog .ldiff .old { color: var(--danger); }
+.dialog .ldiff .new { color: var(--ok); }
+.dialog .dlg-notes .notice { margin-bottom: 8px; font-size: 13px; }
+.dialog .dlg-notes p { font-size: 12px; margin: 0 0 8px; }
+.dialog .dlg-err .notice { margin: 8px 0 0; }
+.dialog .actionbar { justify-content: flex-end; padding: 14px 20px; }
+.dialog .actionbar .btn { min-height: 32px; }
 .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
 .settings .card p.lead { margin: -8px 0 14px; font-size: 13px; color: var(--muted); }
 .path-row { display: flex; gap: 6px; }
@@ -774,6 +803,21 @@ Refrain</pre>
     </div>
   </section>
 </main>
+
+<dialog class="dialog" id="cfg-dlg" aria-labelledby="cfg-dlg-title" aria-describedby="cfg-dlg-backup">
+  <div class="dlg-body">
+    <h3 id="cfg-dlg-title">Einstellungen importieren?</h3>
+    <div class="muted dlg-meta" id="cfg-dlg-meta"></div>
+    <ul class="rows" id="cfg-dlg-rows"></ul>
+    <div class="notice ok" id="cfg-dlg-backup">Hinweis: Vorher wird automatisch eine Sicherung angelegt (<code>backup/einstellungen/</code>).</div>
+    <div class="dlg-notes" id="cfg-dlg-notes"></div>
+    <div class="dlg-err" id="cfg-dlg-err" role="alert"></div>
+  </div>
+  <div class="actionbar">
+    <button type="button" class="btn" id="cfg-dlg-cancel">Abbrechen</button>
+    <button type="button" class="btn primary" id="cfg-dlg-apply">Importieren</button>
+  </div>
+</dialog>
 
 <script>
 const $ = (s, el = document) => el.querySelector(s);
@@ -2946,8 +2990,7 @@ async function cfgCheckFile(file) {
   if (!cfgPrecheck(file)) { cfgFail(`Das ist keine Einstellungsdatei. ${CFG_NOTHING_CHANGED}`); return; }
   await cfgBusy(btn, "Datei wird geprüft …", async () => {
     try {
-      // Ausstehende Speicherung der Formatierung zuerst, damit die Vorschau den echten Stand vergleicht.
-      if ($("#st-saved")?.textContent.startsWith("Ändert")) await saveStyle();
+      await cfgFlush();  // ausstehende Speicherung zuerst, damit die Vorschau den echten Stand vergleicht
       const text = await file.text();
       const form = new FormData();
       form.append("file", file, file.name);
@@ -2962,11 +3005,245 @@ async function cfgCheckFile(file) {
   });
 }
 
-// Vorschau einer geprüften Datei. T22 ersetzt das durch den Import-Dialog (<dialog>, design-spec 3.2);
-// cfgImport.text geht dann als „bundle“, cfgImport.preview.currentRev als „currentRev“ an /apply.
+/* Import-Vorschau als Dialog (design-spec 3.2, ux-flows 2.3). Wiederverwendbar für „Sicherung wiederherstellen“:
+   cfgOpenDialog({name, text, preview}) für eine Datei, cfgOpenDialog({name, backup, preview}) für eine Sicherung
+   (preview aus POST /api/config-bundle/backups/<name>/preview). Optional: returnFocus (Element nach dem Schließen). */
+const CFG_LABELS = {format: "Formatierung", playlist: "Playlist & Makro-Regeln", paths: "ProPresenter-Ordner",
+                    churchtools: "ChurchTools", updates: "Auto-Update", aliases: "Duplikat-Zuordnungen"};
+const CFG_STATUS = {changed: ["ändert sich", "info"], same: ["gleich", ""], missing: ["nicht in Datei", "missing"]};
+// Pfadfeld → Eingabefeld bzw. Info-Zeile in den Karten „ProPresenter“ und „Makros“ (für „Zu ProPresenter ▸“)
+const CFG_PATH_INPUT = {song_library: "#s-songlib", show_root: "#pl-root", silence_dir: "#s-silence", macros_file: "#s-macros"};
+const CFG_PATH_INFO = {song_library: "#s-songlib-info", show_root: "#pl-root-info", silence_dir: "#s-silence-info", macros_file: "#s-macros-info"};
+const CFG_AUTO_PATHS = /^playlist\.(show_root|song_library|silence_dir|macros_file|pp_api)$/;
+let cfgDlg = null;  // {item, busy} solange der Dialog offen ist
+
+const cfgShort = (text, max = 160) => text.length > max ? text.slice(0, max - 1) + "…" : text;
+// Wert für die Anzeige alt → neu
+function cfgValue(v, path = "") {
+  if (v === null || v === undefined) return path.startsWith("format.title.") ? "wie Liedtext" : "–";
+  if (v === true) return "an";
+  if (v === false) return "aus";
+  if (typeof v === "number") return String(v).replace(".", ",");
+  if (typeof v === "string") return v === "" ? (CFG_AUTO_PATHS.test(path) ? "automatisch" : "leer") : `„${cfgShort(v)}“`;
+  if (Array.isArray(v)) {
+    if (!v.length) return "keine";
+    if (v.every(r => r && typeof r === "object" && "match" in r))  // Makro-Regeln
+      return cfgShort(v.map(r => `„${r.match}“: ${r.name || r.uuid || "?"}`).join("; "), 300);
+    return cfgShort(v.map(x => typeof x === "string" ? x : JSON.stringify(x)).join(", "), 300);
+  }
+  return cfgShort(JSON.stringify(v));
+}
+function cfgSummary(s, warns) {
+  const n = s.changes.length;
+  if (s.status === "missing") return "Bleibt, wie es ist – der Bereich fehlt in der Datei.";
+  if (s.status === "same") return s.section === "churchtools" ? "Adresse und Benutzer bleiben gleich" : "Keine Unterschiede";
+  const c = s.changes[0];
+  const one = `${c.label}: ${cfgValue(c.old, c.path)} → ${cfgValue(c.new, c.path)}`;
+  let text = s.section === "aliases" ? `${n} ${n === 1 ? "Eintrag ändert" : "Einträge ändern"} sich`
+    : n === 1 ? one : `${n} Werte ändern sich (z. B. ${one})`;
+  if (s.section === "paths" && warns.length) text += ` · ${warns.length} ${warns.length === 1 ? "Pfad gibt" : "Pfade gibt"} es hier nicht`;
+  return text;
+}
+
+function cfgRenderDialog() {
+  const {item} = cfgDlg, p = item.preview, meta = p.meta || {};
+  const restore = !!item.backup;
+  $("#cfg-dlg-title").textContent = restore ? "Sicherung wiederherstellen?" : "Einstellungen importieren?";
+  $("#cfg-dlg-apply").textContent = restore ? "Wiederherstellen" : "Importieren";
+  const created = meta.created ? new Date(meta.created) : null;
+  const when = created && !isNaN(created) ? ` am ${created.toLocaleDateString("de-DE", {day: "2-digit", month: "2-digit", year: "numeric"})}` : "";
+  $("#cfg-dlg-meta").innerHTML = `${restore ? "Sicherung" : "Datei"}: <code>${esc(item.name)}</code><br>
+    ${meta.appVersion ? `Erstellt mit SongBridge ${esc(meta.appVersion)}${esc(when)} · ` : when ? `Erstellt${esc(when)} · ` : ""}Format v${esc(meta.formatVersion ?? "?")}`;
+  const warns = p.pathWarnings || [];
+  const warnFor = new Map(warns.map(w => [w.path, w]));
+  $("#cfg-dlg-rows").innerHTML = (p.sections || []).map(s => {
+    const [badge, kind] = CFG_STATUS[s.status] || [s.status, ""];
+    const on = s.status === "changed", id = `cfg-sec-${s.section}`;
+    const details = on ? `<details><summary><span class="arr">▸</span> Details</summary><div class="ldiff">${s.changes.map(c =>
+      `<div class="ch"><b>${esc(c.label)}</b>: <span class="old">${esc(cfgValue(c.old, c.path))}</span> → <span class="new">${esc(cfgValue(c.new, c.path))}</span>${
+        s.section === "paths" && warnFor.has(c.path) ? ' <span class="badge missing">fehlt hier</span>' : ""}</div>`).join("")}</div></details>` : "";
+    return `<li class="${on ? "" : "off"}" data-section="${esc(s.section)}">
+      <input type="checkbox" id="${id}" value="${esc(s.section)}" ${on ? "checked" : "disabled"}>
+      <div><label class="ttl" for="${id}">${esc(CFG_LABELS[s.section] || s.label)}</label>
+        <div class="sub">${esc(cfgSummary(s, warns))}</div>${details}</div>
+      <span class="badge st ${kind}">${esc(badge)}</span></li>`;
+  }).join("");
+  const versionNote = meta.older || meta.newer;
+  const notes = (p.notices || []).map((n, i) => versionNote && i === 0
+    ? `<div class="notice warn">Hinweis: ${esc(n)}</div>` : `<p class="muted">${esc(n)}</p>`);
+  if (!(p.sections || []).some(s => s.status === "changed"))
+    notes.unshift(`<div class="notice ok">Die ${restore ? "Sicherung" : "Datei"} entspricht den aktuellen Einstellungen.</div>`);
+  $("#cfg-dlg-notes").innerHTML = notes.join("");
+  $("#cfg-dlg-err").innerHTML = "";
+  cfgDialogButtons();
+}
+const cfgChosen = () => [...document.querySelectorAll("#cfg-dlg-rows input:checked")].map(el => el.value);
+function cfgDialogButtons() {
+  const busy = !!(cfgDlg && cfgDlg.busy);
+  $("#cfg-dlg-cancel").disabled = busy;
+  $("#cfg-dlg-apply").disabled = busy || !cfgChosen().length;
+  document.querySelectorAll("#cfg-dlg-rows li:not(.off) input").forEach(el => { el.disabled = busy; });
+}
+
+function cfgOpenDialog(item) {
+  const dlg = $("#cfg-dlg"), btn = $("#cfg-dlg-apply");
+  cfgDlg = {item, busy: false};
+  cfgRenderDialog();
+  btn.style.minWidth = "";
+  if (!dlg.open) dlg.showModal();
+  btn.style.minWidth = btn.offsetWidth + "px";  // „Wird übernommen …“ verschiebt nichts (design-spec 6.5)
+  $("#cfg-dlg-cancel").focus();  // sicherer Standard im Gottesdienst
+}
+function cfgCloseDialog() {
+  const dlg = $("#cfg-dlg"), back = cfgDlg && cfgDlg.item.returnFocus;
+  cfgDlg = null;
+  if (dlg.open) dlg.close();
+  (back || $("#s-cfg-import")).focus();
+}
+
+// Ausstehende Speicherung der Formatierung zuerst, damit Vorschau bzw. Übernehmen den echten Stand sehen.
+async function cfgFlush() {
+  if ($("#st-saved")?.textContent.startsWith("Ändert")) await saveStyle();
+}
+
+// Nach 409: dieselbe Datei bzw. Sicherung erneut prüfen und die Vorschau im offenen Dialog erneuern.
+async function cfgRecheck() {
+  if (!cfgDlg || cfgDlg.busy) return;
+  const item = cfgDlg.item;
+  cfgDlg.busy = true; cfgDialogButtons();
+  try {
+    await cfgFlush();
+    const res = item.backup
+      ? await fetch(`/api/config-bundle/backups/${encodeURIComponent(item.backup)}/preview`, {method: "POST"})
+      : await fetch("/api/config-bundle/preview", {method: "POST", headers: {"Content-Type": "application/json"}, body: item.text});
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    item.preview = data;
+    if (!cfgDlg) return;
+    cfgDlg.busy = false;
+    cfgRenderDialog();
+    $("#cfg-dlg-cancel").focus();
+  } catch (err) {
+    if (!cfgDlg) return;
+    cfgDlg.busy = false; cfgDialogButtons();
+    $("#cfg-dlg-err").innerHTML = `<div class="notice error">Fehler: Erneutes Prüfen fehlgeschlagen (${esc(err.message)}). ${CFG_NOTHING_CHANGED}</div>`;
+  }
+}
+
+async function cfgApply() {
+  if (!cfgDlg || cfgDlg.busy) return;
+  const item = cfgDlg.item, sections = cfgChosen();
+  if (!sections.length) return;
+  const btn = $("#cfg-dlg-apply"), label = btn.textContent;
+  cfgDlg.busy = true; cfgDialogButtons();
+  btn.textContent = "Wird übernommen …";
+  $("#cfg-dlg-err").innerHTML = "";
+  let res = null, data;
+  try {
+    await cfgFlush();
+    const body = {...(item.backup ? {backup: item.backup} : {bundle: item.text}), sections, currentRev: item.preview.currentRev};
+    res = await fetch("/api/config-bundle/apply", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    data = await res.json().catch(() => ({}));
+  } catch (err) {
+    data = {error: `SongBridge ist nicht erreichbar (${err.message})`};
+  }
+  btn.textContent = label;
+  if (!cfgDlg) return;
+  cfgDlg.busy = false;
+  cfgDialogButtons();
+  if (res && res.ok) {
+    cfgCloseDialog();
+    await cfgShowApplied(data);
+    return;
+  }
+  const err = $("#cfg-dlg-err");
+  if (res && res.status === 409) {
+    err.innerHTML = `<div class="notice error">Fehler: ${esc(data.error || "Die Einstellungen wurden seit der Vorschau geändert.")}
+      <div style="margin-top:6px"><button type="button" class="btn small" id="cfg-dlg-recheck">Erneut prüfen</button></div></div>`;
+    $("#cfg-dlg-recheck").onclick = cfgRecheck;
+    $("#cfg-dlg-recheck").focus();
+    return;
+  }
+  const why = data.error || (res ? `HTTP ${res.status}` : "");
+  err.innerHTML = `<div class="notice error">Fehler: Import abgebrochen – es wurde nichts verändert.${why ? ` (${esc(why)})` : ""}</div>`;
+}
+
+// Nach dem Übernehmen: alle Karten und die Formatierung neu laden – ohne Neustart (AK-1.4).
+async function cfgReloadAll() {
+  const fmt = await api("/api/export/settings");
+  style = fmt.style; styleDefaults = fmt.defaults; fonts = fmt.fonts;
+  titleErrors = {};
+  fillStyleForm(); renderHotkeyRows();
+  $("#st-saved").textContent = "";
+  refreshPreview(true);
+  diffStale = true; duStale = true;
+  await openSettingsTab();
+  if (plan) renderPlan();
+}
+
+async function cfgShowApplied(data) {
+  const names = (data.sections || []).map(s => CFG_LABELS[s] || s);
+  const warns = data.pathWarnings || [];
+  const pathList = warns.map(w => `<li data-key="${esc(w.key)}"><span class="cfg-path">${esc(w.label)}: <code>${esc(w.value)}</code></span>
+      <button type="button" class="linkbtn" data-cfg-clear="${esc(w.path)}">Pfad leeren</button>
+      <button type="button" class="linkbtn" data-cfg-goto="${esc(w.key)}">Zu ProPresenter ▸</button></li>`).join("");
+  cfgMsg(`<div class="notice ok">Einstellungen übernommen${names.length ? ` (${esc(names.join(", "))})` : ""}.
+      Der vorherige Stand ist gesichert: <code>backup/einstellungen/${esc(data.backup)}</code></div>
+    ${data.ctChanged ? '<div class="notice warn">Hinweis: ChurchTools-Adresse oder Benutzer haben sich geändert – bitte neu anmelden.</div>' : ""}
+    ${warns.length ? `<div class="notice warn" id="s-cfg-paths">Hinweis: ${warns.length === 1 ? "1 Pfad gibt" : `${warns.length} Pfade gibt`} es auf diesem
+      Rechner nicht – SongBridge sucht automatisch.<ul class="cfg-paths">${pathList}</ul></div>` : ""}`);
+  try { await cfgReloadAll(); }
+  catch (err) { $("#s-cfg-msg").insertAdjacentHTML("beforeend", `<div class="notice error">Fehler: Neu laden fehlgeschlagen (${esc(err.message)}). Bitte die Seite neu laden.</div>`); }
+  cfgMarkMissing(warns.map(w => w.key));
+}
+// Betroffene Felder bekommen in ihrer Info-Zeile ein „fehlt“ (design-spec 3.4).
+function cfgMarkMissing(keys) {
+  keys.forEach(key => {
+    const info = CFG_PATH_INFO[key] && $(CFG_PATH_INFO[key]);
+    if (info && !info.querySelector(".badge.missing")) info.insertAdjacentHTML("afterbegin", '<span class="badge missing">fehlt</span> ');
+  });
+}
+
+$("#s-cfg-msg").addEventListener("click", async e => {
+  const go = e.target.closest("[data-cfg-goto]"), clear = e.target.closest("[data-cfg-clear]");
+  if (go) {
+    const input = $(CFG_PATH_INPUT[go.dataset.cfgGoto] || "#s-songlib");
+    const det = input.closest("details");
+    if (det) det.open = true;
+    input.closest(".panel").scrollIntoView({behavior: "smooth", block: "start"});
+    input.focus({preventScroll: true});
+    return;
+  }
+  if (!clear) return;
+  const li = clear.closest("li");
+  clear.disabled = true;
+  try {
+    await api("/api/settings/fields", {method: "PATCH", body: {changes: [{path: clear.dataset.cfgClear, value: ""}],
+                                                                summary: "Pfad nach dem Import geleert"}});
+    applyLibrary(await api("/api/playlist/library"));
+    diffStale = true; duStale = true;
+    li.querySelectorAll("button").forEach(b => b.remove());
+    li.insertAdjacentHTML("beforeend", ' <span class="badge covered">geleert – automatisch</span>');
+    cfgMarkMissing([...document.querySelectorAll("#s-cfg-paths li")].filter(x => x.querySelector("[data-cfg-clear]")).map(x => x.dataset.key));
+  } catch (err) {
+    clear.disabled = false;
+    li.insertAdjacentHTML("beforeend", `<div class="notice error">Fehler: ${esc(err.message)}</div>`);
+  }
+});
+
+$("#cfg-dlg-rows").addEventListener("change", cfgDialogButtons);
+$("#cfg-dlg-cancel").onclick = () => { if (cfgDlg && !cfgDlg.busy) cfgCloseDialog(); };
+$("#cfg-dlg-apply").onclick = cfgApply;
+$("#cfg-dlg").addEventListener("cancel", e => {  // Esc = Abbrechen, außer während des Übernehmens
+  e.preventDefault();
+  if (cfgDlg && !cfgDlg.busy) cfgCloseDialog();
+});
+// Falls der Browser den Dialog trotzdem schließt: Zustand aufräumen, Fokus zurück.
+$("#cfg-dlg").addEventListener("close", () => { if (cfgDlg) { cfgDlg = null; $("#s-cfg-import").focus(); } });
+
+// Vorschau einer geprüften Datei → Dialog; bis „Importieren“ wird nichts verändert.
 function cfgShowPreview(item) {
-  cfgNotice("ok", `Hinweis: <code>${esc(item.name)}</code> ist eine gültige SongBridge-Sicherung.
-    Die Vorschau zum Übernehmen folgt in einer späteren Version. ${CFG_NOTHING_CHANGED}`);
+  cfgOpenDialog(item);
 }
 
 $("#s-cfg-export").onclick = cfgExport;

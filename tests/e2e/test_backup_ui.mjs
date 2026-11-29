@@ -7,7 +7,7 @@
 import {readFileSync, readdirSync, statSync} from "node:fs";
 import {join, relative} from "node:path";
 import assert from "node:assert/strict";
-import {chromium, startSongBridge, watchPage} from "./helpers.mjs";
+import {chromium, openView, startSongBridge, watchPage} from "./helpers.mjs";
 
 const shots = process.env.SCREENSHOT_DIR;
 const TOKEN = "e2e-geheimes-login-token";
@@ -36,9 +36,7 @@ try {
   let previews = 0;
   page.on("request", r => { if (r.method() === "POST" && r.url().endsWith("/api/config-bundle/preview")) previews++; });
 
-  await page.goto(base + "/");
-  await page.waitForFunction(() => typeof showTab === "function");
-  await page.evaluate(() => showTab("settings"));
+  await openView(page, base, "settings");
   const card = page.locator("#s-cfg");
   await card.waitFor();
   const msg = page.locator("#s-cfg-msg");
@@ -122,8 +120,10 @@ try {
   ]);
   assert.equal(preview.status(), 200);
   assert.equal(previews, 1);
-  await msg.locator(".notice.ok").waitFor();
-  assert.match(await msg.textContent(), /ist eine gültige SongBridge-Sicherung/);
+  // The unchanged export opens the import dialog (T22): everything "gleich", nothing to import
+  await page.waitForFunction(() => document.querySelector("#cfg-dlg").open);
+  assert.match(await page.locator("#cfg-dlg-notes").textContent(), /Die Datei entspricht den aktuellen Einstellungen\./);
+  assert.ok(await page.locator("#cfg-dlg-apply").isDisabled());
   const kept = await page.evaluate(() => cfgImport && {name: cfgImport.name, text: cfgImport.text, rev: cfgImport.preview.currentRev,
                                                         sections: cfgImport.preview.sections.map(s => s.section ?? s.name)});
   assert.equal(kept.name, download.suggestedFilename());
@@ -131,6 +131,8 @@ try {
   assert.ok(kept.rev, "currentRev kept for /apply");
   assert.ok(kept.sections.length > 0);
   assert.equal(await importBtn.textContent(), "Einstellungen importieren …");
+  await page.locator("#cfg-dlg-cancel").click();
+  assert.equal(await page.evaluate(() => document.querySelector("#cfg-dlg").open), false);
   assert.deepEqual(snapshot(), before, "a preview must not change anything");
 
   // Keyboard: visible accent focus ring (design spec 6.1), Tab order export -> import
