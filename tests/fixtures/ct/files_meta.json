@@ -1,0 +1,9 @@
+{
+  "801": {"name": "Ankündigungen.png", "filename": "0000000000000000000000000000000000000000000000000000000000000801",
+          "fileUrl": "https://ct.example.invalid/files/801/download"},
+  "802": {"name": "Handzettel.pdf", "filename": "0000000000000000000000000000000000000000000000000000000000000802",
+          "fileUrl": "https://ct.example.invalid/files/802/download"},
+  "803": {"name": "Ablauf für Moderation.docx",
+          "filename": "0000000000000000000000000000000000000000000000000000000000000803",
+          "fileUrl": "https://ct.example.invalid/files/803/download"}
+}

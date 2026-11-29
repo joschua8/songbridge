@@ -1,0 +1,396 @@
+{
+  "bundle": {
+    "Ankündigungen.pro": {
+      "ccli": 0,
+      "cues": [
+        [
+          {
+            "label": "Ankündigungen",
+            "macro": "",
+            "media": "",
+            "name": "",
+            "type": "ACTION_TYPE_PRESENTATION_SLIDE"
+          },
+          {
+            "label": "",
+            "macro": "",
+            "media": "Media/Assets/Ankündigungen.png",
+            "name": "Ankündigungen",
+            "type": "ACTION_TYPE_MEDIA"
+          }
+        ]
+      ],
+      "name": "Ankündigungen",
+      "notes": ""
+    },
+    "Brücke aus Licht.pro": {
+      "ccli": 0,
+      "cues": 4,
+      "name": "Brücke aus Licht",
+      "notes": ""
+    },
+    "Das Gebet des Herrn.pro": {
+      "ccli": 7113062,
+      "cues": 6,
+      "name": "Das Gebet des Herrn",
+      "notes": ""
+    },
+    "Größer als die Nacht.pro": {
+      "ccli": 0,
+      "cues": 5,
+      "name": "Größer als die Nacht",
+      "notes": ""
+    },
+    "Kamera Kanzel.pro": {
+      "ccli": 0,
+      "cues": [
+        [
+          {
+            "label": "Kamera Kanzel",
+            "macro": "",
+            "media": "",
+            "name": "",
+            "type": "ACTION_TYPE_PRESENTATION_SLIDE"
+          },
+          {
+            "label": "",
+            "macro": "<MACRO Kamera Kanzel>",
+            "media": "",
+            "name": "Kamera Kanzel",
+            "type": "ACTION_TYPE_MACRO"
+          }
+        ]
+      ],
+      "name": "Kamera Kanzel",
+      "notes": ""
+    },
+    "Licht aus.pro": {
+      "ccli": 0,
+      "cues": [
+        [
+          {
+            "label": "Licht aus",
+            "macro": "",
+            "media": "",
+            "name": "",
+            "type": "ACTION_TYPE_PRESENTATION_SLIDE"
+          },
+          {
+            "label": "",
+            "macro": "<MACRO Licht aus>",
+            "media": "",
+            "name": "Licht aus",
+            "type": "ACTION_TYPE_MACRO"
+          }
+        ]
+      ],
+      "name": "Licht aus",
+      "notes": ""
+    },
+    "Media/Ankündigungen.png": {
+      "bytes": 72
+    },
+    "Media/Stille 1.png": {
+      "bytes": 71
+    },
+    "Morgenlicht über dem Feld.pro": {
+      "ccli": 1000001,
+      "cues": 5,
+      "name": "Morgenlicht über dem Feld",
+      "notes": "Mikro 2 an"
+    },
+    "Stille-Bild.pro": {
+      "ccli": 0,
+      "cues": [
+        [
+          {
+            "label": "Stille 1",
+            "macro": "",
+            "media": "",
+            "name": "",
+            "type": "ACTION_TYPE_PRESENTATION_SLIDE"
+          },
+          {
+            "label": "",
+            "macro": "",
+            "media": "Media/Assets/Stille 1.png",
+            "name": "Stille 1",
+            "type": "ACTION_TYPE_MEDIA"
+          }
+        ]
+      ],
+      "name": "Stille-Bild",
+      "notes": ""
+    }
+  },
+  "playlist": {
+    "application_info": {
+      "application": "APPLICATION_PROPRESENTER",
+      "application_version": {
+        "build": "352518178",
+        "major_version": 21,
+        "minor_version": 3
+      },
+      "platform": "PLATFORM_MACOS",
+      "platform_version": {
+        "major_version": 27
+      }
+    },
+    "root_node": {
+      "expanded": true,
+      "name": "PLAYLIST",
+      "playlists": {
+        "playlists": [
+          {
+            "expanded": true,
+            "items": {
+              "items": [
+                {
+                  "name": "Ankündigungen",
+                  "presentation": {
+                    "document_path": {
+                      "absolute_string": "file://<SHOW_ROOT>/Libraries/Ablaufplan/Ank%C3%BCndigungen.pro",
+                      "local": {
+                        "path": "Libraries/Ablaufplan/Ankündigungen.pro",
+                        "root": "ROOT_SHOW"
+                      },
+                      "platform": "PLATFORM_MACOS"
+                    }
+                  },
+                  "uuid": {
+                    "string": "<UUID 3>"
+                  }
+                },
+                {
+                  "header": {
+                    "color": {
+                      "alpha": 1.0,
+                      "red": 1.0
+                    }
+                  },
+                  "name": "Vor dem Gottesdienst",
+                  "uuid": {
+                    "string": "<UUID 4>"
+                  }
+                },
+                {
+                  "header": {
+                    "actions": [
+                      {
+                        "isEnabled": true,
+                        "macro": {
+                          "identification": {
+                            "parameter_name": "Licht an",
+                            "parameter_uuid": {
+                              "string": "<MACRO Licht an>"
+                            }
+                          }
+                        },
+                        "name": "Licht an",
+                        "type": "ACTION_TYPE_MACRO",
+                        "uuid": {
+                          "string": "<UUID 6>"
+                        }
+                      }
+                    ],
+                    "color": {
+                      "alpha": 1.0,
+                      "red": 1.0
+                    }
+                  },
+                  "name": "Begrüßung",
+                  "uuid": {
+                    "string": "<UUID 5>"
+                  }
+                },
+                {
+                  "name": "Morgenlicht über dem Feld",
+                  "presentation": {
+                    "arrangement": {
+                      "string": "<ARRANGEMENT Libraries/Songs/Morgenlicht über dem Feld.pro>"
+                    },
+                    "document_path": {
+                      "absolute_string": "file://<SHOW_ROOT>/Libraries/Songs/Morgenlicht%20%C3%BCber%20dem%20Feld.pro",
+                      "local": {
+                        "path": "Libraries/Songs/Morgenlicht über dem Feld.pro",
+                        "root": "ROOT_SHOW"
+                      },
+                      "platform": "PLATFORM_MACOS"
+                    }
+                  },
+                  "uuid": {
+                    "string": "<UUID 7>"
+                  }
+                },
+                {
+                  "name": "Brücke aus Licht",
+                  "presentation": {
+                    "arrangement": {
+                      "string": "<ARRANGEMENT Libraries/Songs/Brücke aus Licht.pro>"
+                    },
+                    "document_path": {
+                      "absolute_string": "file://<SHOW_ROOT>/Libraries/Songs/Br%C3%BCcke%20aus%20Licht.pro",
+                      "local": {
+                        "path": "Libraries/Songs/Brücke aus Licht.pro",
+                        "root": "ROOT_SHOW"
+                      },
+                      "platform": "PLATFORM_MACOS"
+                    }
+                  },
+                  "uuid": {
+                    "string": "<UUID 8>"
+                  }
+                },
+                {
+                  "name": "Das Gebet des Herrn",
+                  "presentation": {
+                    "arrangement": {
+                      "string": "<ARRANGEMENT Libraries/Songs/Das Gebet des Herrn.pro>"
+                    },
+                    "document_path": {
+                      "absolute_string": "file://<SHOW_ROOT>/Libraries/Songs/Das%20Gebet%20des%20Herrn.pro",
+                      "local": {
+                        "path": "Libraries/Songs/Das Gebet des Herrn.pro",
+                        "root": "ROOT_SHOW"
+                      },
+                      "platform": "PLATFORM_MACOS"
+                    }
+                  },
+                  "uuid": {
+                    "string": "<UUID 9>"
+                  }
+                },
+                {
+                  "name": "Größer als die Nacht",
+                  "presentation": {
+                    "arrangement": {
+                      "string": "<ARRANGEMENT Libraries/Songs/Größer als die Nacht.pro>"
+                    },
+                    "document_path": {
+                      "absolute_string": "file://<SHOW_ROOT>/Libraries/Songs/Gr%C3%B6%C3%9Fer%20als%20die%20Nacht.pro",
+                      "local": {
+                        "path": "Libraries/Songs/Größer als die Nacht.pro",
+                        "root": "ROOT_SHOW"
+                      },
+                      "platform": "PLATFORM_MACOS"
+                    }
+                  },
+                  "uuid": {
+                    "string": "<UUID 10>"
+                  }
+                },
+                {
+                  "name": "Kamera Kanzel",
+                  "presentation": {
+                    "document_path": {
+                      "absolute_string": "file://<SHOW_ROOT>/Libraries/Ablaufplan/Kamera%20Kanzel.pro",
+                      "local": {
+                        "path": "Libraries/Ablaufplan/Kamera Kanzel.pro",
+                        "root": "ROOT_SHOW"
+                      },
+                      "platform": "PLATFORM_MACOS"
+                    }
+                  },
+                  "uuid": {
+                    "string": "<UUID 11>"
+                  }
+                },
+                {
+                  "header": {
+                    "color": {
+                      "alpha": 1.0,
+                      "red": 1.0
+                    }
+                  },
+                  "name": "Predigt",
+                  "uuid": {
+                    "string": "<UUID 12>"
+                  }
+                },
+                {
+                  "name": "Stille-Bild",
+                  "presentation": {
+                    "document_path": {
+                      "absolute_string": "file://<SHOW_ROOT>/Libraries/Ablaufplan/Stille-Bild.pro",
+                      "local": {
+                        "path": "Libraries/Ablaufplan/Stille-Bild.pro",
+                        "root": "ROOT_SHOW"
+                      },
+                      "platform": "PLATFORM_MACOS"
+                    }
+                  },
+                  "uuid": {
+                    "string": "<UUID 13>"
+                  }
+                },
+                {
+                  "header": {
+                    "color": {
+                      "alpha": 1.0,
+                      "green": 0.58431375,
+                      "red": 1.0
+                    }
+                  },
+                  "name": "Ein Lied, das es nicht gibt (fehlt in ProPresenter)",
+                  "uuid": {
+                    "string": "<UUID 14>"
+                  }
+                },
+                {
+                  "header": {
+                    "color": {
+                      "alpha": 1.0,
+                      "red": 1.0
+                    }
+                  },
+                  "name": "Segen",
+                  "uuid": {
+                    "string": "<UUID 15>"
+                  }
+                },
+                {
+                  "name": "Licht aus",
+                  "presentation": {
+                    "document_path": {
+                      "absolute_string": "file://<SHOW_ROOT>/Libraries/Ablaufplan/Licht%20aus.pro",
+                      "local": {
+                        "path": "Libraries/Ablaufplan/Licht aus.pro",
+                        "root": "ROOT_SHOW"
+                      },
+                      "platform": "PLATFORM_MACOS"
+                    }
+                  },
+                  "uuid": {
+                    "string": "<UUID 16>"
+                  }
+                },
+                {
+                  "header": {
+                    "color": {
+                      "alpha": 1.0,
+                      "green": 0.58431375,
+                      "red": 1.0
+                    }
+                  },
+                  "name": "Nicht übernommene Dateien: Ablauf für Moderation.docx, Handzettel.pdf",
+                  "uuid": {
+                    "string": "<UUID 17>"
+                  }
+                }
+              ]
+            },
+            "name": "2026-05-24 1000 - Gottesdienst (Entwurf)",
+            "uuid": {
+              "string": "<UUID 2>"
+            }
+          }
+        ]
+      },
+      "type": "TYPE_ROOT",
+      "uuid": {
+        "string": "<UUID 1>"
+      }
+    },
+    "type": "TYPE_PRESENTATION"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": 4711,
+  "name": "Gottesdienst",
+  "startDate": "2026-05-24T08:00:00Z",
+  "eventFiles": [
+    {"domainType": "file", "domainIdentifier": 801, "title": "Ankündigungen", "frontendUrl": ""},
+    {"domainType": "file", "domainIdentifier": 802, "title": "Handzettel", "frontendUrl": ""},
+    {"domainType": "file", "domainIdentifier": 803, "title": "Ablauf für Moderation", "frontendUrl": ""},
+    {"domainType": "link", "domainIdentifier": 804, "title": "Nur ein Link", "frontendUrl": "https://example.invalid"}
+  ]
+}

@@ -1,0 +1,329 @@
+{
+  "agenda": {
+    "id": 9001,
+    "isFinal": false,
+    "name": "Ablauf Gottesdienst (Testdaten)"
+  },
+  "items": [
+    {
+      "auto": "file",
+      "before": false,
+      "duration": 0,
+      "id": "file-801",
+      "media": {
+        "fileId": "801",
+        "kind": "image",
+        "name": "Ankündigungen.png",
+        "source": "ct"
+      },
+      "note": "",
+      "responsible": "",
+      "start": "",
+      "title": "Ankündigungen.png",
+      "type": "media"
+    },
+    {
+      "auto": "pdf",
+      "before": false,
+      "duration": 0,
+      "id": "file-802",
+      "media": {
+        "fileId": "802",
+        "kind": "pdf",
+        "name": "Handzettel.pdf",
+        "source": "ct"
+      },
+      "note": "",
+      "responsible": "",
+      "start": "",
+      "title": "Handzettel.pdf",
+      "type": "media"
+    },
+    {
+      "before": true,
+      "duration": 0,
+      "id": 101,
+      "note": "",
+      "responsible": "",
+      "start": "09:45",
+      "tech_note": "",
+      "title": "Vor dem Gottesdienst",
+      "type": "header"
+    },
+    {
+      "before": true,
+      "duration": 900,
+      "id": 102,
+      "note": "",
+      "responsible": "Technik",
+      "start": "09:45",
+      "tech_note": "",
+      "title": "Countdown",
+      "type": "normal"
+    },
+    {
+      "before": false,
+      "duration": 120,
+      "id": 103,
+      "macros": [
+        {
+          "name": "Licht an",
+          "on": true,
+          "uuid": "<MACRO Licht an>"
+        }
+      ],
+      "note": "Kurz halten",
+      "responsible": "Moderation",
+      "start": "10:00",
+      "tech_note": "",
+      "title": "Begrüßung",
+      "type": "header"
+    },
+    {
+      "before": false,
+      "duration": 240,
+      "id": 104,
+      "match": {
+        "candidates": [
+          {
+            "library": "Import",
+            "name": "Morgenlicht über dem Feld",
+            "rel": "Libraries/Import/Morgenlicht über dem Feld.pro"
+          }
+        ],
+        "doc": {
+          "library": "Songs",
+          "name": "Morgenlicht über dem Feld",
+          "rel": "Libraries/Songs/Morgenlicht über dem Feld.pro"
+        },
+        "status": "exact"
+      },
+      "note": "",
+      "responsible": "Band",
+      "song": {
+        "arrangement": "Standard-Arrangement",
+        "arrangementId": 601,
+        "key": "D",
+        "songId": 501,
+        "title": "Morgenlicht über dem Feld"
+      },
+      "start": "10:02",
+      "tech_note": "Mikro 2 an",
+      "title": "Morgenlicht über dem Feld",
+      "type": "song"
+    },
+    {
+      "before": false,
+      "duration": 240,
+      "id": 105,
+      "match": {
+        "candidates": [],
+        "doc": {
+          "library": "Songs",
+          "name": "Brücke aus Licht",
+          "rel": "Libraries/Songs/Brücke aus Licht.pro"
+        },
+        "status": "exact"
+      },
+      "note": "",
+      "responsible": "Band",
+      "song": {
+        "arrangement": "In G",
+        "arrangementId": 602,
+        "key": "G",
+        "songId": 502,
+        "title": "Brücke aus Licht"
+      },
+      "start": "10:06",
+      "tech_note": "",
+      "title": "Brücke aus Licht",
+      "type": "song"
+    },
+    {
+      "before": false,
+      "duration": 180,
+      "id": 106,
+      "note": "",
+      "responsible": "Moderation",
+      "start": "10:10",
+      "tech_note": "",
+      "title": "Gebet und Vater-unser",
+      "type": "normal"
+    },
+    {
+      "auto": "vaterunser",
+      "before": false,
+      "duration": 0,
+      "id": "auto-vaterunser-106",
+      "match": {
+        "candidates": [],
+        "doc": {
+          "library": "Songs",
+          "name": "Das Gebet des Herrn",
+          "rel": "Libraries/Songs/Das Gebet des Herrn.pro"
+        },
+        "status": "exact"
+      },
+      "note": "",
+      "responsible": "",
+      "song": {
+        "arrangement": "",
+        "arrangementId": null,
+        "key": "",
+        "songId": null,
+        "title": "Vaterunser"
+      },
+      "start": "",
+      "title": "Vaterunser",
+      "type": "song"
+    },
+    {
+      "before": false,
+      "duration": 240,
+      "id": 107,
+      "match": {
+        "candidates": [],
+        "doc": {
+          "library": "Songs",
+          "name": "Größer als die Nacht",
+          "rel": "Libraries/Songs/Größer als die Nacht.pro"
+        },
+        "status": "normalized"
+      },
+      "note": "",
+      "responsible": "Band",
+      "song": {
+        "arrangement": "Standard-Arrangement",
+        "arrangementId": 603,
+        "key": "E",
+        "songId": 503,
+        "title": "Größer als die Nacht!"
+      },
+      "start": "10:13",
+      "tech_note": "",
+      "title": "Größer als die Nacht!",
+      "type": "song"
+    },
+    {
+      "auto": "macro",
+      "before": false,
+      "duration": 0,
+      "id": "macro-108-1",
+      "macro": {
+        "name": "Kamera Kanzel",
+        "uuid": "<MACRO Kamera Kanzel>"
+      },
+      "note": "",
+      "position": "before",
+      "responsible": "",
+      "start": "",
+      "target": "Predigt",
+      "title": "Kamera Kanzel",
+      "type": "macro"
+    },
+    {
+      "before": false,
+      "duration": 1500,
+      "id": 108,
+      "note": "",
+      "responsible": "Predigt",
+      "start": "10:17",
+      "tech_note": "",
+      "title": "Predigt",
+      "type": "header"
+    },
+    {
+      "before": false,
+      "duration": 60,
+      "id": 109,
+      "note": "",
+      "responsible": "",
+      "start": "10:42",
+      "tech_note": "",
+      "title": "Moment der Stille",
+      "type": "normal"
+    },
+    {
+      "auto": "stille",
+      "before": false,
+      "duration": 0,
+      "error": "",
+      "id": "auto-stille-109",
+      "media": {
+        "count": 1,
+        "kind": "image",
+        "source": "silence"
+      },
+      "note": "",
+      "responsible": "",
+      "start": "",
+      "title": "Stille-Bild",
+      "type": "media"
+    },
+    {
+      "before": false,
+      "duration": 240,
+      "id": 110,
+      "match": {
+        "candidates": [],
+        "doc": null,
+        "status": "missing"
+      },
+      "note": "",
+      "responsible": "Band",
+      "song": {
+        "arrangement": "Standard-Arrangement",
+        "arrangementId": 604,
+        "key": "A",
+        "songId": 504,
+        "title": "Ein Lied, das es nicht gibt"
+      },
+      "start": "10:43",
+      "tech_note": "",
+      "title": "Ein Lied, das es nicht gibt",
+      "type": "song"
+    },
+    {
+      "before": false,
+      "duration": 60,
+      "id": 111,
+      "note": "",
+      "responsible": "Moderation",
+      "start": "10:47",
+      "tech_note": "",
+      "title": "Segen",
+      "type": "header"
+    },
+    {
+      "auto": "macro",
+      "before": false,
+      "duration": 0,
+      "id": "macro-111-2",
+      "macro": {
+        "name": "Licht aus",
+        "uuid": "<MACRO Licht aus>"
+      },
+      "note": "",
+      "position": "after",
+      "responsible": "",
+      "start": "",
+      "target": "Segen",
+      "title": "Licht aus",
+      "type": "macro"
+    },
+    {
+      "auto": "skipped",
+      "before": false,
+      "duration": 0,
+      "id": "auto-skipped",
+      "note": "",
+      "responsible": "",
+      "start": "",
+      "title": "Nicht übernommene Dateien: Ablauf für Moderation.docx",
+      "type": "header"
+    }
+  ],
+  "libraryFound": true,
+  "notes": [],
+  "playlistName": "2026-05-24 1000 - Gottesdienst (Entwurf)"
+}
