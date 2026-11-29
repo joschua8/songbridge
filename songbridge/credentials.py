@@ -20,9 +20,9 @@ try:
     import keyring
     from keyring.errors import KeyringError
 except ImportError:  # pragma: no cover - keyring fehlt nur bei unvollständiger Installation
-    keyring = None
+    keyring = None  # type: ignore[assignment]  # fallback when keyring is not installed
 
-    class KeyringError(Exception):
+    class KeyringError(Exception):  # type: ignore[no-redef]  # fallback when keyring is not installed
         pass
 
 

@@ -23,6 +23,85 @@ ignore = ["E501", "E731"]
 files = ["songbridge", "tests"]
 python_version = "3.12"
 exclude = ["songbridge/propresenter/proto/"]
-# Not strict for existing code; strict overrides for new modules follow in T03.
+# Not strict for existing code; strict overrides for new modules below.
 check_untyped_defs = false
 warn_unused_ignores = true
+
+# The generated *_pb2 modules import each other without a package prefix (songbridge.propresenter.proto
+# puts their folder on sys.path); mypy cannot follow them.
+[[tool.mypy.overrides]]
+module = [
+    "action_pb2",
+    "alignmentGuide_pb2",
+    "audio_pb2",
+    "background_pb2",
+    "baseDocument_pb2",
+    "basicTypes_pb2",
+    "calendar_pb2",
+    "ccli_pb2",
+    "clearGroups_pb2",
+    "cue_pb2",
+    "digitalAudio_pb2",
+    "dmxProfiles_pb2",
+    "effects_pb2",
+    "graphicsData_pb2",
+    "groups_pb2",
+    "hotKey_pb2",
+    "input_pb2",
+    "keymapping_pb2",
+    "labels_pb2",
+    "layers_pb2",
+    "library_pb2",
+    "liveVideoPlaylist_pb2",
+    "macros_pb2",
+    "masks_pb2",
+    "messages_pb2",
+    "planningCenter_pb2",
+    "playlistTemplate_pb2",
+    "playlist_pb2",
+    "presentationSlide_pb2",
+    "presentation_pb2",
+    "proApiV1BasicTypes_pb2",
+    "proApiV1_pb2",
+    "proApi_pb2",
+    "proAudienceLook_pb2",
+    "proCore_pb2",
+    "proMask_pb2",
+    "propDocument_pb2",
+    "propSlide_pb2",
+    "propresenter_pb2",
+    "proscreen_pb2",
+    "proworkspace_pb2",
+    "recording_pb2",
+    "rvtimestamp_pb2",
+    "screens_pb2",
+    "slide_pb2",
+    "stage_pb2",
+    "targets_pb2",
+    "templateIdentification_pb2",
+    "template_pb2",
+    "testPattern_pb2",
+    "timers_pb2",
+    "workspace_pb2",
+]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+module = ["pymupdf", "pymupdf.*", "fitz", "fitz.*", "keyring", "keyring.*"]
+ignore_missing_imports = true
+
+# New modules are type-checked strictly (docs/architecture.md 3.1).
+[[tool.mypy.overrides]]
+module = [
+    "songbridge.fileio",
+    "songbridge.app_settings",
+    "songbridge.settings_schema",
+    "songbridge.settings_store",
+    "songbridge.change_log",
+    "songbridge.config_bundle",
+    "songbridge.mcp.*",
+]
+disallow_untyped_defs = true
+disallow_any_generics = true
+warn_return_any = true

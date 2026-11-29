@@ -137,6 +137,7 @@ class ChurchToolsClient:
 
     def events(self, date_from: str, date_to: str) -> list[dict]:
         """Termine mit Ablaufplan-Möglichkeit (Gottesdienste usw.), Datum als JJJJ-MM-TT."""
+        events: list[dict]
         events, page = [], 1
         while True:
             body = self._get_data("events", "Termine", **{"from": date_from, "to": date_to, "page": page})
@@ -348,7 +349,7 @@ def plan_sync(songs: list[dict], out_dir: Path, by_category: bool, base_url: str
                 "key": list(key),
                 "fingerprint": fp,
             }
-            rel = by_key.get(key)
+            rel = by_key.get(key)  # type: ignore[assignment]  # rel is reused; None is handled right below
             if rel is None:  # älterer Index ohne Schlüssel: über Lied-ID + Arrangement zuordnen
                 rel = next((r for r in by_legacy.get(_legacy_key(song.get("id"), arr_name), []) if r not in used), None)
             if rel is not None and rel not in used:

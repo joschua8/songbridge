@@ -278,7 +278,7 @@ def hotkey_for(group_name: str, style: ExportStyle) -> str:
         return ""
     keys = style.hotkeys
     m = re.match(r"^(.*?)(?: (\d+))?$", group_name)
-    base, num = m.group(1), m.group(2)
+    base, num = m.group(1), m.group(2)  # type: ignore[union-attr]  # pattern matches any single-line name
     for b in (base, HOTKEY_ALIASES.get(base)):
         if not b:
             continue
@@ -465,7 +465,7 @@ def _smart_chunks(items: list, size: int, costs: list[int]) -> list[list]:
         target = n / k
         # dp[j][i]: beste Kosten, die ersten i Einträge auf j Folien zu verteilen (+ Umbruchstellen)
         inf = float("inf")
-        dp = [[(inf, [])] * (n + 1) for _ in range(k + 1)]
+        dp: list[list[tuple[float, list[int]]]] = [[(inf, [])] * (n + 1) for _ in range(k + 1)]
         dp[0][0] = (0.0, [])
         for j in range(1, k + 1):
             for i in range(j, n + 1):

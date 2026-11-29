@@ -32,7 +32,7 @@ import requests
 from songbridge import paths
 
 try:
-    from songbridge.version import __version__ as VERSION
+    from songbridge.version import __version__ as VERSION  # type: ignore[import-not-found,unused-ignore]  # written by the build
 except ImportError:  # Quellcode ohne Build
     VERSION = "dev"
 

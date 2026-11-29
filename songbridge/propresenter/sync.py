@@ -159,6 +159,7 @@ class DbSong:
 
 def db_songs(songs_dir: Path, index: dict) -> list[DbSong]:
     """Alle Lieder mit Exportnamen – Reihenfolge und Namen wie beim ZIP-Export."""
+    taken: set[str]
     out, taken = [], set()
     for path in sorted(songs_dir.rglob("*.sng"), key=lambda p: p.name.casefold()) if songs_dir.exists() else []:
         rel = path.relative_to(songs_dir).as_posix()
@@ -220,6 +221,7 @@ def diff(songs_dir: Path, pp_dir: Path | None, index: dict, style=None, aliases:
     files = pp_files(pp_dir)
     by_stem = {nfc(f.stem).casefold(): f for f in files}
     by_norm: dict[str, list[Path]] = {}
+    f: Path | None
     for f in files:
         by_norm.setdefault(norm_name(f.stem), []).append(f)
     used: set[Path] = set()
@@ -265,7 +267,7 @@ def diff(songs_dir: Path, pp_dir: Path | None, index: dict, style=None, aliases:
         for f, k in keys.items():
             by_key.setdefault(k, []).append(f)
         for s in open_songs:
-            k = frozenset(n for n in (norm_line(x) for x in song_lines(s.song)) if n)
+            k = frozenset(n for n in (norm_line(x) for x in song_lines(s.song)) if n)  # type: ignore[arg-type]  # open_songs: song is not None
             cands = by_key.get(k, []) if len(k) >= 3 else []
             f = next((c for c in cands if c not in used), cands[0] if cands else None)
             if f:
@@ -318,8 +320,8 @@ def write_to_library(rows: list[DbSong], pp_dir: Path, style, index: dict, songs
     for s in rows:
         target = targets[s.id]
         try:
-            name = pro_export.export_name(s.path, songs_dir, s.song, index)
-            _, data = pro_export.song_to_pro(s.song, style, key=s.id, name=name)
+            name = pro_export.export_name(s.path, songs_dir, s.song, index)  # type: ignore[arg-type]  # caller passes readable songs only
+            _, data = pro_export.song_to_pro(s.song, style, key=s.id, name=name)  # type: ignore[arg-type]  # see above
             if target.exists():
                 if stamp_dir is None:
                     stamp_dir = backup_dir / time.strftime("%Y-%m-%d_%H%M%S")
@@ -362,6 +364,10 @@ def pro_structure(path: Path) -> dict:
     pres = presentation_pb2.Presentation()
     pres.ParseFromString(path.read_bytes())
     cues = {c.uuid.string: c for c in pres.cues}
+    fonts: set[str]
+    sizes: set[float]
+    colors: set[str]
+    strokes: set[int]
     fonts, sizes, colors, strokes = set(), set(), set(), set()
     groups = []
     for cg in pres.cue_groups:
@@ -436,7 +442,7 @@ def side_by_side(left: list[dict], right: list[dict]) -> list[dict]:
     import difflib
     from itertools import zip_longest
     key = lambda r: (r["k"], r["text"])
-    out = []
+    out: list[dict] = []
     sm = difflib.SequenceMatcher(None, [key(r) for r in left], [key(r) for r in right], autojunk=False)
     for op, i1, i2, j1, j2 in sm.get_opcodes():
         if op == "equal":
@@ -477,7 +483,7 @@ def find_duplicates(dirs: list[tuple[str, Path]], preferred: str = "") -> list[d
 
     seen: dict[tuple, int] = {}
     for i, d in enumerate(files):
-        keys = [("name", norm_name(base_title(d.path.stem)))]
+        keys: list[tuple[str, str | frozenset[str]]] = [("name", norm_name(base_title(d.path.stem)))]
         if (ck := d.content_key()) is not None:
             keys.append(("text", ck))
         for key in keys:
@@ -490,7 +496,7 @@ def find_duplicates(dirs: list[tuple[str, Path]], preferred: str = "") -> list[d
     for i, d in enumerate(files):
         groups.setdefault(find(i), []).append(d)
 
-    out = []
+    out: list[dict] = []
     for members in groups.values():
         if len(members) < 2:
             continue

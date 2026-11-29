@@ -23,7 +23,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-0.1
   - Abhängig: T01 · ∥ T04, T27
 
-- [ ] **T03 mypy grün**
+- [x] **T03 mypy grün**
   - Beschreibung: Overrides für `*_pb2`, `pymupdf`/`fitz`, `keyring`; Funde minimal beheben oder
     gezielt `# type: ignore[code]` mit Grund. Strikt-Override für die (noch leeren) neuen Module
     schon eintragen.

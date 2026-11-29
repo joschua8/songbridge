@@ -900,7 +900,7 @@ def import_diff():
 
 def _run_import(client: dl.ChurchToolsClient, plan: dl.SyncPlan, only: set[str] | None,
                 force: bool, delete: set[str]) -> None:
-    summary = {"ok": False}
+    summary: dict = {"ok": False}
     try:
         job.write(f"Angemeldet als {ct.user} bei {client.base_url}")
         result = dl.sync(client, SONGS_DIR, plan, only=only, force=force, delete=delete, log=job.write)

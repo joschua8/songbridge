@@ -16,7 +16,7 @@ from pathlib import Path
 FROZEN = bool(getattr(sys, "frozen", False))
 _PKG_DIR = Path(__file__).resolve().parent
 # PyInstaller legt die Dateien unter _MEIPASS mit derselben Ordnerstruktur ab (songbridge/web …).
-RES_DIR = Path(sys._MEIPASS) / "songbridge" if FROZEN else _PKG_DIR
+RES_DIR = Path(sys._MEIPASS) / "songbridge" if FROZEN else _PKG_DIR  # type: ignore[attr-defined]  # set by PyInstaller
 
 _env = next((os.environ[k] for k in ("SONGBRIDGE_DATA", "LIEDBRUECKE_DATA", "LIEDERVERWALTUNG_DATA")
              if os.environ.get(k)), "")

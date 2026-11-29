@@ -262,7 +262,7 @@ def _macro_from_blob(blob: bytes) -> list[dict]:
     for d in items:
         if isinstance(d, dict):
             ident = d.get("id") if isinstance(d.get("id"), dict) else d
-            u, n = str(ident.get("uuid") or ""), str(ident.get("name") or "")
+            u, n = str(ident.get("uuid") or ""), str(ident.get("name") or "")  # type: ignore[union-attr]  # isinstance check above: ident is a dict
             if _good_macro(u, n):
                 out.append({"uuid": u, "name": n})
     return out
@@ -444,6 +444,8 @@ def apply_macro_rules(rows: list[dict], settings: PlaylistSettings) -> list[dict
             out.append(row)
             continue
         title = norm_name(row.get("title") or "")
+        before: list[dict]
+        after: list[dict]
         before, after = [], []
         for n, r in enumerate(rules):
             if not norm_name(r["match"]) or norm_name(r["match"]) not in title:
@@ -673,8 +675,8 @@ def tech_notes(item: dict, groups: dict, wanted: str = "Technik") -> str:
         if not isinstance(n, dict):
             continue
         group = n.get("serviceGroup") if isinstance(n.get("serviceGroup"), dict) else {}
-        gid = n.get("serviceGroupId", group.get("id"))
-        name = group.get("name") or groups.get(str(gid)) or ""
+        gid = n.get("serviceGroupId", group.get("id"))  # type: ignore[union-attr]  # isinstance check above: group is a dict
+        name = group.get("name") or groups.get(str(gid)) or ""  # type: ignore[union-attr]  # see above
         text = str(n.get("note") or n.get("text") or "").strip()
         if text and want and want in norm_name(name):
             out.append(text)

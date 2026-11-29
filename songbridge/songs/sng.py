@@ -131,7 +131,7 @@ def parse_sng(text: str) -> Song:
     except ValueError:
         song.lang_count = 1
 
-    parsed = []  # (Abschnittsname oder None, Zeilen)
+    parsed: list[tuple[str | None, list[str]]] = []  # (Abschnittsname oder None, Zeilen)
     for block in blocks[1:]:
         lines = _undouble([ln.rstrip() for ln in block.strip("\n").split("\n")])
         while lines and not lines[-1]:
@@ -143,7 +143,7 @@ def parse_sng(text: str) -> Song:
         else:  # erste Zeile ist schon Liedtext (z. B. alte SongBeamer-Dateien ohne Abschnittsnamen)
             parsed.append((None, lines))
     if all(label for label, _ in parsed):
-        song.sections = [Section(label, lines) for label, lines in parsed]
+        song.sections = [Section(label, lines) for label, lines in parsed]  # type: ignore[arg-type]  # all() above: every label is set
     else:
         _add_unlabeled(song, parsed)
     return song
@@ -499,6 +499,7 @@ def detect_bilingual(sections: list[Section]) -> tuple[bool, str]:
     zwei Zeilenpaare lassen sich einer Sprache zuordnen, und davon wechseln mindestens 80 % die Sprache – immer in
     derselben Richtung (z. B. Deutsch oben, Englisch darunter).
     """
+    pairs: list[tuple[str, str]]
     pairs, odd = [], []
     for sec in sections:
         lines = [ln for ln in sec.lines if ln.strip()]
