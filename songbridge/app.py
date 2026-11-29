@@ -34,7 +34,7 @@ import requests
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 from songbridge import churchtools as dl
-from songbridge import credentials, paths, settings_schema, settings_store, updater
+from songbridge import config_bundle, credentials, paths, settings_schema, settings_store, updater
 from songbridge.app_settings import (  # noqa: F401  (APP_SETTINGS_PATH/ALIASES_PATH: kept as app.* names)
     ALIASES_PATH,
     APP_SETTINGS_PATH,
@@ -822,17 +822,10 @@ def _macros_info(settings) -> dict:
 def put_playlist_settings():
     body = request.get_json(silent=True)
     settings = playlist.PlaylistSettings.from_dict(body)
-    if settings.show_root and not (Path(settings.show_root).expanduser() / "Libraries").is_dir():
-        return error(f"Im Ordner „{settings.show_root}“ gibt es keinen Unterordner „Libraries“.")
-    if settings.macros_file:
-        try:
-            playlist.load_macros(Path(settings.macros_file).expanduser())
-        except ValueError as exc:
-            return error(f"Makrodatei „{settings.macros_file}“: {exc}")
-    if settings.song_library and not Path(settings.song_library).expanduser().is_dir():
-        return error(f"Den Ordner „{settings.song_library}“ gibt es nicht.")
-    if settings.silence_dir and not Path(settings.silence_dir).expanduser().is_dir():
-        return error(f"Den Ordner „{settings.silence_dir}“ gibt es nicht.")
+    for key in ("show_root", "macros_file", "song_library", "silence_dir"):
+        problem = settings_store.path_problem(key, getattr(settings, key))
+        if problem:
+            return error(problem)
     try:
         settings_store.write_section("playlist", settings, base_rev=_base_rev(body))
     except settings_store.StaleRevisionError as exc:
@@ -865,6 +858,156 @@ def settings_schema_endpoint():
         "passwordSaved": bool(credentials.load_password(cfg["ct_url"], cfg["ct_user"])),
         "tokenSaved": bool(cfg["ct_token"]),
     })
+
+
+# ------------------------------------------------- Sicherung & Wiederherstellung (architecture.md 6.5)
+
+BUNDLE_BACKUPS_SHOWN = 10  # so viele Sicherungen listet GET /api/config-bundle/backups (ux-flows 2.4)
+# Spielraum für die Multipart-Hülle um die eigentliche Datei (Grenze, Kopfzeilen)
+_MULTIPART_OVERHEAD = 64 * 1024
+MSG_BUNDLE_STALE = ("Die Einstellungen wurden seit der Vorschau geändert. Bitte die Datei erneut prüfen – "
+                    "es wurde nichts geändert.")
+MSG_BACKUP_MISSING = "Diese Sicherung gibt es nicht (mehr)."
+
+
+def _bundle_error(exc: config_bundle.BundleError):
+    return jsonify(exc.to_dict()), 400
+
+
+def _bundle_upload() -> bytes:
+    """Rohdaten der hochgeladenen Datei: Multipart-Feld ``file`` (erste Datei) oder der Body selbst (JSON)."""
+    limit = config_bundle.MAX_BYTES
+    length = request.content_length
+    if length is not None and length > limit + _MULTIPART_OVERHEAD:
+        raise config_bundle.BundleError("too_large", config_bundle.MSG_TOO_LARGE)
+    if request.mimetype == "multipart/form-data":
+        upload = request.files.get("file") or next(iter(request.files.values()), None)
+        if upload is None:
+            raise config_bundle.BundleError("unreadable", config_bundle.MSG_UNREADABLE)
+        return upload.stream.read(limit + 1)
+    return request.stream.read(limit + 1) if length is None else request.get_data(cache=False)
+
+
+def _bundle_preview(incoming: config_bundle.CheckedBundle) -> dict:
+    """Vorschau: was sich je Bereich ändern würde – schreibt nichts."""
+    current = config_bundle.read_state()
+    parsed = incoming.parsed
+    warnings = []
+    if "paths" in incoming.sections:  # Hinweise zu den Pfaden aus der Datei (AK-1.8)
+        state = config_bundle.State(format={}, playlist=dict(incoming.sections["paths"]), general={})
+        warnings = [w.to_dict() for w in config_bundle.path_warnings(state)]
+    return {
+        "meta": {"kind": config_bundle.KIND, "formatVersion": parsed.format_version,
+                 "currentFormatVersion": config_bundle.FORMAT_VERSION, "appVersion": parsed.app_version,
+                 "created": parsed.created, "older": parsed.older, "newer": parsed.newer},
+        "sections": [d.to_dict() for d in config_bundle.diff(current, incoming)],
+        "notices": incoming.notices(),
+        "warnings": warnings,  # Name aus architecture.md 6.5; gleich pathWarnings
+        "pathWarnings": warnings,
+        "ignored": incoming.ignored,
+        "credentials": incoming.credentials,
+        "missing": incoming.missing,
+        "currentRev": config_bundle.current_rev(current),
+    }
+
+
+@app.get("/api/config-bundle/export")
+def config_bundle_export():
+    """Alle Einstellungen als eine Datei – nie mit Login-Token oder Passwort (AK-1.1 – AK-1.3)."""
+    state = config_bundle.read_state()
+    bundle = config_bundle.build_bundle(state, str(updater.VERSION))
+    name = config_bundle.bundle_filename()
+    summary = {
+        "filename": name,
+        "sections": list(bundle["sections"]),
+        "macroRules": len(state.playlist.get("macro_rules") or []),
+        "aliases": len(state.aliases),
+        "ctUrl": bool(state.general.get("ct_url")),
+        "ctUser": bool(state.general.get("ct_user")),
+    }
+    response = send_file(io.BytesIO(config_bundle.dumps_bundle(bundle)), mimetype="application/json",
+                         as_attachment=True, download_name=name, max_age=0)
+    response.headers["X-Bundle-Summary"] = json.dumps(summary, ensure_ascii=True, separators=(",", ":"))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.post("/api/config-bundle/preview")
+def config_bundle_preview():
+    """Datei prüfen und mit dem aktuellen Stand vergleichen; schreibt nie etwas.
+
+    Body: Multipart-Feld ``file`` oder die Datei selbst (``application/json``). Fremde, kaputte, zu große
+    oder ungültige Datei → 400 mit ``{code, error, details, more}``.
+    """
+    try:
+        incoming = config_bundle.load_bundle(_bundle_upload())
+    except config_bundle.BundleError as exc:
+        return _bundle_error(exc)
+    return jsonify(_bundle_preview(incoming))
+
+
+@app.get("/api/config-bundle/backups")
+def config_bundle_backups():
+    backups = config_bundle.list_backups()
+    return jsonify({"backups": [b.to_dict() for b in backups[:BUNDLE_BACKUPS_SHOWN]], "total": len(backups)})
+
+
+@app.post("/api/config-bundle/backups/<name>/preview")
+def config_bundle_backup_preview(name: str):
+    """Wiederherstellen, Schritt 1: Vorschau der Sicherung (W6). Schritt 2: apply mit ``{backup: name}``."""
+    try:
+        incoming = config_bundle.load_backup(name)
+    except FileNotFoundError:
+        return error(MSG_BACKUP_MISSING, 404)
+    except config_bundle.BundleError as exc:
+        return _bundle_error(exc)
+    return jsonify({**_bundle_preview(incoming), "backup": name, "reason": "vor-wiederherstellung"})
+
+
+def _apply_source(body: dict) -> tuple[config_bundle.CheckedBundle, str]:
+    """-> (geprüfte Datei, Grund der Sicherung). Wirft BundleError, FileNotFoundError oder ValueError."""
+    if isinstance(body.get("backup"), str):
+        return config_bundle.load_backup(body["backup"]), "vor-wiederherstellung"
+    if "bundle" not in body:
+        raise ValueError("Erwartet wird „bundle“ (die Datei) oder „backup“ (Name einer Sicherung).")
+    raw = body["bundle"]
+    data = raw.encode("utf-8") if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False).encode("utf-8")
+    return config_bundle.load_bundle(data), "vor-import"
+
+
+@app.post("/api/config-bundle/apply")
+def config_bundle_apply():
+    """Gewählte Bereiche übernehmen – alles oder nichts, mit Sicherung vorher (AK-1.4 – AK-1.6).
+
+    Body: ``{bundle: <Datei als Objekt oder Text>, sections?: [...], currentRev}`` oder zum Wiederherstellen
+    ``{backup: <Name>, sections?, currentRev}``. Ohne ``sections`` werden alle Bereiche der Datei übernommen.
+    """
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return error("Erwartet wird ein JSON-Objekt mit „bundle“ (oder „backup“), „sections“ und „currentRev“.")
+    rev = body.get("currentRev")
+    if not isinstance(rev, str) or not rev.strip():
+        return error("„currentRev“ aus der Vorschau fehlt – bitte die Datei zuerst prüfen.")
+    sections = body.get("sections")
+    if sections is not None and (not isinstance(sections, list) or not all(isinstance(s, str) for s in sections)):
+        return error("„sections“ muss eine Liste von Bereichsnamen sein.")
+    try:
+        incoming, reason = _apply_source(body)
+        result = config_bundle.apply(incoming, list(incoming.sections) if sections is None else sections, reason,
+                                     app_version=str(updater.VERSION), base_rev=rev.strip())
+    except FileNotFoundError:
+        return error(MSG_BACKUP_MISSING, 404)
+    except config_bundle.BundleError as exc:
+        return _bundle_error(exc)
+    except settings_store.StaleRevisionError:
+        return jsonify({"error": MSG_BUNDLE_STALE, "currentRev": config_bundle.current_rev()}), 409
+    except config_bundle.ApplyError as exc:
+        return jsonify(exc.to_dict()), 500
+    except ValueError as exc:
+        return error(str(exc))
+    if result.ct_changed:
+        ct.clear()  # Login gehört zum alten Konto bzw. zur alten Adresse; gespeicherter Token bleibt unberührt
+    return jsonify({**result.to_dict(), "reason": reason, "currentRev": config_bundle.current_rev()})
 
 
 def _media_files(row: dict, settings: playlist.PlaylistSettings, tmp: Path) -> list[Path]:
