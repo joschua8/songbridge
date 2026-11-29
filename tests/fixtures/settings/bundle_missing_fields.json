@@ -1,0 +1,20 @@
+{
+  "kind": "songbridge-settings",
+  "format_version": 1,
+  "app_version": "2026.11.29.57",
+  "created": "2026-11-29T10:32:00+01:00",
+  "sections": {
+    "format": {
+      "lines_per_slide": 2,
+      "main": {
+        "size": 100
+      },
+      "title": {
+        "italic": true
+      }
+    },
+    "churchtools": {
+      "ct_url": "https://gemeinde.church.tools"
+    }
+  }
+}

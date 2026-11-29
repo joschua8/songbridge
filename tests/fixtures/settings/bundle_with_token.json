@@ -1,0 +1,119 @@
+{
+  "kind": "songbridge-settings",
+  "format_version": 1,
+  "app_version": "2026.11.29.57",
+  "created": "2026-11-29T10:32:00+01:00",
+  "sections": {
+    "format": {
+      "slide_break": "lines",
+      "smart_breaks": true,
+      "lines_per_slide": 3,
+      "pairs_per_slide": 2,
+      "main": {
+        "font": "Arial",
+        "size": 90,
+        "bold": true,
+        "italic": false,
+        "color": "#ffee00",
+        "uppercase": false,
+        "Password": "SECRET-NESTED"
+      },
+      "translation": {
+        "font": "Arial",
+        "size": 70,
+        "bold": false,
+        "italic": true,
+        "color": "#ffffff",
+        "uppercase": false
+      },
+      "pair_spacing": 10,
+      "align": "left",
+      "valign": "bottom",
+      "margin_top": 0,
+      "margin_bottom": 150,
+      "margin_left": 0,
+      "margin_right": 0,
+      "background": "#102030",
+      "box_fill": true,
+      "box_color": "#000000",
+      "box_opacity": 1.0,
+      "shadow": false,
+      "shadow_color": "#000000",
+      "shadow_blur": 3,
+      "shadow_distance": 6,
+      "shadow_opacity": 0.9,
+      "outline": false,
+      "outline_width": 3,
+      "outline_color": "#000000",
+      "letter_spacing": 0,
+      "line_spacing": 1.0,
+      "shrink_to_fit": false,
+      "blank_first": true,
+      "title_slide": true,
+      "title_size": 110,
+      "title": {
+        "font": null,
+        "color": "#ff0000",
+        "bold": true,
+        "italic": null,
+        "uppercase": null
+      },
+      "title_meta": true,
+      "meta_size": 40,
+      "title_center": true,
+      "hotkeys_enabled": true,
+      "hotkeys": {
+        "Chorus": "C",
+        "Verse": "V",
+        "Bridge": ""
+      }
+    },
+    "playlist": {
+      "library_order": [
+        "Songs",
+        "Gottesdienst"
+      ],
+      "header_color": "#ff0000",
+      "item_color": "#ff00f0",
+      "include_items": true,
+      "include_before": true,
+      "missing_as_header": true,
+      "fuzzy": false,
+      "add_lords_prayer": true,
+      "add_silence": true,
+      "convert_pdfs": false,
+      "macros_enabled": true,
+      "macro_rules": [
+        {
+          "match": "Predigt",
+          "uuid": "11111111-2222-3333-4444-555555555555",
+          "name": "Predigt-Licht",
+          "mode": "slide-before"
+        }
+      ],
+      "embed_songs": false
+    },
+    "paths": {
+      "show_root": "/Users/alt/Documents/ProPresenter",
+      "song_library": "/Users/alt/Documents/ProPresenter/Libraries/Songs",
+      "macros_file": "",
+      "silence_dir": "/Users/alt/Bilder/Stille",
+      "pp_api": "localhost:1025"
+    },
+    "churchtools": {
+      "ct_url": "https://gemeinde.church.tools",
+      "ct_user": "technik",
+      "ct_token": "SECRET-CT",
+      "password": "SECRET-PW"
+    },
+    "updates": {
+      "auto_update": false,
+      "token": "SECRET-UPD"
+    },
+    "aliases": {
+      "Way Maker (1)": "Way Maker",
+      "Größer (alt)": "Größer"
+    }
+  },
+  "ct_token": "SECRET-TOP"
+}
