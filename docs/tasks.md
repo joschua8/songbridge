@@ -234,7 +234,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.1, AK-2.4, AK-2.7
   - Abhängig: T25, T20 (gleiche Datei `app.py`)
 
-- [ ] **T27 MCP-Protokollkern**
+- [x] **T27 MCP-Protokollkern**
   - Beschreibung: `songbridge/mcp/protocol.py`: `handle(message) -> dict | None` für `initialize`
     (Versionsaushandlung), `notifications/initialized`, `ping`, `tools/list`, `tools/call`;
     Fehlercodes; `serve(stdin, stdout, registry)` zeilenweise. Tests mit aufgezeichneten
