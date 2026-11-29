@@ -340,6 +340,29 @@ details.token summary { cursor: pointer; font-size: 13px; color: var(--muted); m
 .cfg-backups .rows > li { grid-template-columns: 1fr auto; align-items: center; }
 .cfg-backups .cfg-empty, .cfg-backups .cfg-more { font-size: 12px; margin: 8px 0 0; }
 
+/* Karte „Claude (MCP)“ (design-spec 5) */
+#s-mcp h3 .badge { margin-left: auto; font-size: 12px; }
+.mcp-note { font-size: 12px; margin: 0 0 10px; }
+#s-mcp details.token { margin-top: 4px; }
+#s-mcp details.token ol { margin: 0 0 6px; padding-left: 20px; font-size: 13px; }
+#s-mcp details.token code { overflow-wrap: anywhere; }
+.snippet { position: relative; background: var(--code); border-radius: 6px; margin: 6px 0 10px; }
+.snippet pre { margin: 0; padding: 10px 12px; padding-right: 92px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-x: auto; white-space: pre; }
+.snippet .btn { position: absolute; top: 6px; right: 6px; }
+.snippet-hint { font-size: 12px; color: var(--muted); margin: -4px 0 10px; }
+.mcp-legend { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); font-weight: 600; margin: 16px 0 6px; }
+.mcp-changes { border: 1px solid var(--line); border-radius: 8px; }
+.mcp-changes > li { grid-template-columns: 80px 1fr auto; align-items: center; }
+.mcp-changes .ttl { font-size: 14px; }
+.mcp-changes .when { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mcp-changes li.undone .ttl { text-decoration: line-through; color: var(--muted); }
+.mcp-changes .sub span + span::before { content: " · "; }
+.mcp-changes .btn.armed { white-space: normal; max-width: 220px; text-align: center; }
+.mcp-more { margin-top: 6px; }
+#s-mcp-msg { margin-top: 12px; }
+#s-mcp-msg .notice, #s-mcp-copymsg .notice { margin-bottom: 0; }
+
 /* Import-Vorschau (design-spec 3.2): natives <dialog> */
 .dialog { max-width: 560px; width: calc(100% - 32px); padding: 0; border: 1px solid var(--line); border-radius: 12px;
   background: var(--panel); color: var(--text); box-shadow: 0 2px 6px rgba(0,0,0,.12), 0 12px 40px rgba(0,0,0,.25); }
@@ -810,6 +833,36 @@ Refrain</pre>
           <div id="s-cfg-blist"><p class="muted cfg-empty">Noch keine – entsteht automatisch vor jedem Import.</p></div>
         </details>
         <div id="s-cfg-msg" aria-live="polite"></div>
+      </div>
+
+      <div class="panel card" id="s-mcp">
+        <h3>Claude (MCP) <span class="badge" id="s-mcp-status">wird geprüft …</span></h3>
+        <p class="lead">Claude Desktop oder Claude Code auf diesem Rechner kann SongBridge-Einstellungen lesen und ändern –
+          z. B. „Mach die Titelfolie fett“. Claude kann nichts löschen und sieht keine Passwörter.</p>
+        <p class="muted mcp-note" id="s-mcp-seen"></p>
+        <details class="token" id="s-mcp-setup">
+          <summary>Einrichten (Claude Desktop / Claude Code)</summary>
+          <ol>
+            <li><b>Claude Desktop:</b> Einstellungen → Entwickler → Konfiguration bearbeiten. Diesen Eintrag in die Datei
+              <code id="s-mcp-file">claude_desktop_config.json</code> einfügen und Claude neu starten – im Chat erscheint
+              dann „songbridge“ in der Werkzeugliste.</li>
+          </ol>
+          <div class="snippet"><pre id="s-mcp-desktop">…</pre>
+            <button type="button" class="btn small" data-mcp-copy="s-mcp-desktop" aria-label="Konfiguration für Claude Desktop kopieren">Kopieren</button></div>
+          <p class="snippet-hint">Steht in der Datei schon etwas? Dann nur den Teil <code>"songbridge": { … }</code> in <code>"mcpServers"</code> ergänzen.</p>
+          <ol start="2">
+            <li><b>Claude Code:</b> diesen Befehl im Terminal ausführen.</li>
+          </ol>
+          <div class="snippet"><pre id="s-mcp-code">…</pre>
+            <button type="button" class="btn small" data-mcp-copy="s-mcp-code" aria-label="Befehl für Claude Code kopieren">Kopieren</button></div>
+          <p class="muted mcp-note">SongBridge muss dafür laufen. Claude im Browser (claude.ai) kann SongBridge nicht erreichen –
+            nur Claude-Programme auf diesem Rechner.</p>
+          <div id="s-mcp-copymsg" aria-live="polite"></div>
+        </details>
+        <div class="mcp-legend" id="s-mcp-legend">Letzte Änderungen</div>
+        <ul class="rows mcp-changes" id="s-mcp-list"><li class="empty-row">Wird geladen …</li></ul>
+        <div class="mcp-more" id="s-mcp-more" hidden><button type="button" class="linkbtn" id="s-mcp-all">Alle anzeigen</button></div>
+        <div id="s-mcp-msg" aria-live="polite"></div>
       </div>
     </div>
   </section>
@@ -2775,6 +2828,7 @@ async function openSettingsTab() {
   applyLibrary(await api("/api/playlist/library"));
   refreshUpdate();
   cfgLoadBackups();
+  mcpLoad();
   $("#s-db").innerHTML = `<span>Ordner</span><code>${esc(appSettings.songsDir)}</code>
     <span>Lieder</span><span>${songs.length} (${songs.filter(s => s.manual).length} eigene)</span>
     <span>Ohne .sng</span><span>${missing.filter(m => !m.covered).length} noch ohne Text</span>`;
@@ -3338,6 +3392,191 @@ $("#s-cfg-file").onchange = e => {
   e.target.value = "";  // dieselbe Datei lässt sich erneut wählen
   if (file) cfgCheckFile(file);
 };
+
+/* ---------------- Claude (MCP) (design-spec 5, ux-flows 3.1/3.5, architecture.md 7.5) ----------------
+   Status und Einrichtung aus GET /api/mcp/info, Änderungen aus GET /api/changes (neueste zuerst).
+   Rückgängig: ohne Konflikt ein Klick (ist selbst umkehrbar); bei Konflikt (409) `armed`, der zweite Klick
+   sendet force: true. Neu geladen wird beim Öffnen des Einstellungs-Reiters (AK-2.7). */
+const MCP_SHOWN = 5, MCP_MAX = 50;
+const MCP_UNDO_TEXT = "Rückgängig", MCP_FORCE_TEXT = "Seitdem erneut geändert – trotzdem? Nochmal klicken";
+const MCP_SOURCES = {mcp: "Claude", ui: "SongBridge"};
+let mcpFields = null, mcpChanges = [], mcpAll = false, mcpSeq = 0, mcpSetupSet = false;
+const mcpMsg = html => { $("#s-mcp-msg").innerHTML = html; };
+
+// „2026-11-29T10:41:01+01:00“ → „Heute 10:41“ / „Gestern 10:41“ / „27.11. 10:41“ (lokale Zeit)
+function mcpWhen(ts, lower = false) {
+  const d = new Date(ts);
+  if (isNaN(d)) return String(ts || "");
+  const two = n => String(n).padStart(2, "0"), hm = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  const now = new Date();
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  const pre = days === 0 ? "Heute" : days === 1 ? "Gestern"
+    : `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear() !== now.getFullYear() ? d.getFullYear() : ""}`;
+  return `${lower && days < 2 && days >= 0 ? pre.toLowerCase() : pre} ${hm}`;
+}
+// Wie settings_store._shown_value: Wert lesbar machen (Einheit, an/aus, „wie Liedtext“)
+function mcpValue(f, v) {
+  if (v === null || v === undefined) return f && f.nullable ? "wie Liedtext" : "leer";
+  if (typeof v === "boolean") return v ? "an" : "aus";
+  if (typeof v === "number") return String(v).replace(".", ",") + (f && f.unit && f.unit !== "×" ? ` ${f.unit}` : "");
+  if (v === "") return "leer";
+  if (f && f.choiceLabels && f.choiceLabels.length && typeof v === "string") {
+    const i = (f.choices || []).indexOf(v);
+    if (i >= 0 && f.choiceLabels[i]) return f.choiceLabels[i];
+  }
+  const t = typeof v === "string" ? v : JSON.stringify(v);
+  return t.length <= 40 ? t : t.slice(0, 39) + "…";
+}
+const mcpField = path => (mcpFields && mcpFields[path]) || null;
+const mcpLabel = path => { const f = mcpField(path); return f ? f.label : path; };
+const mcpDiff = c => `${mcpLabel(c.path)} ${mcpValue(mcpField(c.path), c.before)} → ${mcpValue(mcpField(c.path), c.after)}`;
+
+// Datei der Claude-Desktop-Konfiguration auf diesem System
+function mcpConfigFile(info) {
+  const ua = navigator.userAgent || "";
+  if (/Windows/i.test(ua) || /\.exe$/i.test(info.command || "")) return "%APPDATA%\\Claude\\claude_desktop_config.json";
+  if (/Mac/i.test(ua)) return "~/Library/Application Support/Claude/claude_desktop_config.json";
+  return "claude_desktop_config.json (macOS: ~/Library/Application Support/Claude/, Windows: %APPDATA%\\Claude\\)";
+}
+
+function mcpRenderInfo(info) {
+  const ready = info.status === "ready", badge = $("#s-mcp-status");
+  badge.className = "badge" + (ready ? " covered" : "");
+  badge.textContent = ready ? "● bereit" : "○ noch nie verbunden";
+  const n = info.changeCount || 0;
+  $("#s-mcp-seen").textContent = ready && info.lastSeen
+    ? `Status: bereit – zuletzt verwendet ${mcpWhen(info.lastSeen, true)}${n ? ` · ${n} ${n === 1 ? "Änderung" : "Änderungen"} durch Claude` : ""}.`
+    : "Status: noch nie verwendet – zum Einrichten unten den Eintrag in Claude einfügen.";
+  $("#s-mcp-desktop").textContent = info.snippetDesktop || "";
+  $("#s-mcp-code").textContent = info.snippetCode || "";
+  $("#s-mcp-file").textContent = mcpConfigFile(info);
+  if (!mcpSetupSet) { $("#s-mcp-setup").open = !ready; mcpSetupSet = true; }  // zu, wenn schon genutzt
+}
+
+function mcpRenderList() {
+  const list = $("#s-mcp-list"), hadFocus = list.contains(document.activeElement);
+  const shown = mcpAll ? mcpChanges : mcpChanges.slice(0, MCP_SHOWN);
+  list.innerHTML = shown.length ? shown.map(c => {
+    const when = mcpWhen(c.ts), diffs = (c.changes || []).map(mcpDiff).join("; ");
+    const action = c.undone ? '<span class="badge">rückgängig gemacht</span>'
+      : `<button type="button" class="btn small" data-mcp-undo="${esc(c.id)}" aria-label="Änderung von ${esc(when)} rückgängig machen">${MCP_UNDO_TEXT}</button>`;
+    return `<li data-change="${esc(c.id)}" class="${c.undone ? "undone" : ""}">
+        <div class="when">${esc(when)}</div>
+        <div><div class="ttl">${esc(c.summary || diffs || c.id)}</div>
+          <div class="sub"><span>${esc(MCP_SOURCES[c.source] || c.source || "")}</span>${diffs && diffs !== c.summary ? `<span>${esc(diffs)}</span>` : ""}</div></div>
+        <div>${action}</div></li>`;
+  }).join("") : '<li class="empty-row">Claude hat noch nichts geändert.</li>';
+  $("#s-mcp-more").hidden = mcpChanges.length <= MCP_SHOWN;
+  $("#s-mcp-all").textContent = mcpAll ? "Weniger anzeigen" : `Alle anzeigen (${mcpChanges.length})`;
+  if (hadFocus) $("#s-mcp-all").focus();  // der fokussierte Button ist neu gezeichnet worden
+}
+
+async function mcpLoad() {
+  const seq = ++mcpSeq;
+  try {
+    const [info, changes] = await Promise.all([api("/api/mcp/info"), api(`/api/changes?limit=${MCP_MAX}`),
+      mcpFields ? null : api("/api/settings/schema").then(d => {
+        mcpFields = Object.fromEntries((d.fields || []).map(f => [f.path, f]));
+      }).catch(() => {})]);
+    if (seq !== mcpSeq) return;  // eine neuere Abfrage läuft schon
+    mcpRenderInfo(info);
+    mcpChanges = changes.changes || [];
+    mcpRenderList();
+    if (changes.corrupt && !$("#s-mcp-msg").innerHTML)
+      mcpMsg('<div class="notice warn">Hinweis: Einzelne Zeilen im Protokoll (<code>mcp_log.jsonl</code>) sind beschädigt und werden nicht angezeigt.</div>');
+  } catch (err) {
+    if (seq !== mcpSeq) return;
+    $("#s-mcp-status").className = "badge danger";
+    $("#s-mcp-status").textContent = "nicht erreichbar";
+    $("#s-mcp-list").innerHTML = `<li class="empty-row">Fehler: Änderungen konnten nicht geladen werden (${esc(err.message)}).</li>`;
+  }
+}
+
+function mcpDisarm(b) {
+  clearTimeout(b._armTimer);
+  b.classList.remove("armed", "danger");
+  b.textContent = MCP_UNDO_TEXT;
+}
+
+// Nach dem Rückgängigmachen die betroffenen Bereiche neu laden (Formatierung, Playlist, Programm).
+async function mcpReloadAfter(change) {
+  const paths = (change.changes || []).map(c => String(c.path || ""));
+  if (paths.some(p => p.startsWith("format."))) {
+    const fmt = await api("/api/export/settings");
+    style = fmt.style; styleDefaults = fmt.defaults; fonts = fmt.fonts;
+    titleErrors = {};
+    fillStyleForm(); renderHotkeyRows();
+    $("#st-saved").textContent = "";
+    refreshPreview(true);
+  }
+  if (paths.some(p => !p.startsWith("format."))) {
+    diffStale = true; duStale = true;
+    await openSettingsTab();  // lädt auch diese Karte neu
+    if (plan) renderPlan();
+  } else {
+    await mcpLoad();
+  }
+}
+
+async function mcpUndo(b) {
+  const id = b.dataset.mcpUndo, force = b.classList.contains("armed");
+  const entry = mcpChanges.find(c => c.id === id) || {};
+  document.querySelectorAll("#s-mcp-list .armed").forEach(mcpDisarm);
+  mcpMsg("");
+  b.disabled = true; b.textContent = "…";
+  let res = null, data = {};
+  try {
+    await cfgFlush();  // ausstehende Formatierung erst speichern, damit die Konfliktprüfung den echten Stand sieht
+    res = await fetch(`/api/changes/${encodeURIComponent(id)}/undo`, {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(force ? {force: true} : {})});
+    data = await res.json().catch(() => ({}));
+  } catch (err) {
+    data = {error: `SongBridge ist nicht erreichbar (${err.message})`};
+  }
+  b.disabled = false; b.textContent = MCP_UNDO_TEXT;
+  if (res && res.ok) {
+    const back = (entry.changes || []).map(c => `${mcpLabel(c.path)} wieder „${mcpValue(mcpField(c.path), c.before)}“`);
+    mcpMsg(`<div class="notice ok">Rückgängig gemacht: ${esc(back.join("; ") || entry.summary || id)}.</div>`);
+    try { await mcpReloadAfter(entry); }
+    catch (err) { mcpMsg(`<div class="notice error">Fehler: Neu laden fehlgeschlagen (${esc(err.message)}). Bitte die Seite neu laden.</div>`); }
+    return;
+  }
+  if (res && res.status === 409 && data.conflict && !force) {
+    b.classList.add("armed", "danger");
+    b.textContent = MCP_FORCE_TEXT;
+    b._armTimer = setTimeout(() => mcpDisarm(b), 5000);
+    b.focus();
+    return;
+  }
+  mcpMsg(`<div class="notice error">Fehler: Rückgängig nicht möglich (${esc(data.error || (res ? `HTTP ${res.status}` : "unbekannt"))}). Es wurde nichts verändert.</div>`);
+  if (res && res.status === 404) mcpLoad();
+}
+
+async function mcpCopy(b) {
+  const pre = $("#" + b.dataset.mcpCopy), msg = $("#s-mcp-copymsg");
+  msg.innerHTML = "";
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error("kein Zugriff auf die Zwischenablage");
+    await navigator.clipboard.writeText(pre.textContent);
+    clearTimeout(b._copyTimer);
+    b.textContent = "Kopiert ✓";
+    b._copyTimer = setTimeout(() => { b.textContent = "Kopieren"; }, 2000);
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(pre);
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    const mac = /Mac/i.test(navigator.userAgent || "");
+    msg.innerHTML = `<div class="notice warn">Hinweis: Kopieren ging nicht automatisch – der Text ist markiert. Bitte mit ${mac ? "⌘C" : "Strg+C"} kopieren.</div>`;
+  }
+}
+
+$("#s-mcp").addEventListener("click", e => {
+  const undo = e.target.closest("[data-mcp-undo]"), copy = e.target.closest("[data-mcp-copy]");
+  if (undo && !undo.disabled) mcpUndo(undo);
+  if (copy) mcpCopy(copy);
+});
+$("#s-mcp-all").onclick = () => { mcpAll = !mcpAll; mcpRenderList(); };
 
 /* ---------------- Start ---------------- */
 (async () => {

@@ -42,8 +42,10 @@ try {
   const msg = page.locator("#s-cfg-msg");
   const exportBtn = page.locator("#s-cfg-export"), importBtn = page.locator("#s-cfg-import");
 
-  // Card is the last one in the settings grid; texts per design spec
-  assert.equal(await page.locator(".settings > .panel.card").last().getAttribute("id"), "s-cfg");
+  // Card is the last but one in the settings grid; texts per design spec
+  // (followed only by the "Claude (MCP)" card, T31)
+  assert.equal(await page.locator(".settings > .panel.card").nth(-2).getAttribute("id"), "s-cfg");
+  assert.equal(await page.locator(".settings > .panel.card").last().getAttribute("id"), "s-mcp");
   assert.equal(await card.locator("h3").textContent(), "Sicherung & Wiederherstellung");
   assert.match(await card.textContent(), /Nicht enthalten:\s*Passwörter, Login-Tokens/);
   assert.equal(await msg.getAttribute("aria-live"), "polite");
