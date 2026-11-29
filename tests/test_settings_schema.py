@@ -151,8 +151,7 @@ def test_int_kind_iff_loader_drops_fractions(f: Field) -> None:
     assert kept == (f.kind == "float"), f.path
 
 
-# Grenzen wie export.ExportStyle.from_dict / _text_style klemmen. outline_width: Klemmen auf 0,5, aber der
-# int-Standardwert rundet vorher → kleinster speicherbarer Wert 1 (bekannter Fehler, test_settings_files.py).
+# Grenzen wie export.ExportStyle.from_dict / _text_style klemmen. outline_width: ganze Zahl, kleinster Wert 1.
 CLAMPS = {
     "format.lines_per_slide": (1, 12), "format.pairs_per_slide": (1, 6), "format.pair_spacing": (0, 200),
     "format.title_size": (8, 300), "format.meta_size": (8, 300), "format.box_opacity": (0, 1),
@@ -176,8 +175,7 @@ def test_bounds_equal_loader_clamps(path: str) -> None:
     assert lo is not None and hi is not None
     # Verhalten des Laders: weit außerhalb → genau auf die Grenze geklemmt
     assert _loaded(path, 10_000) == hi
-    expected_low = lo if path != "format.outline_width" else 0  # Fehler im Lader (xfail dort)
-    assert _loaded(path, -10_000) == expected_low
+    assert _loaded(path, -10_000) == lo
     # strikt: Grenzen selbst gültig, knapp daneben ungültig
     assert validate(path, hi if f.kind == "float" else int(hi)) is None
     assert validate(path, lo if f.kind == "float" else int(lo)) is None

@@ -213,7 +213,9 @@ class ExportStyle:
         style.shadow_blur = _clamp(style.shadow_blur, 0, 50)
         style.shadow_distance = _clamp(style.shadow_distance, 0, 100)
         style.shadow_opacity = _clamp(style.shadow_opacity, 0, 1)
-        style.outline_width = _clamp(style.outline_width, 0.5, 20)
+        # Ganzzahl (int-Standardwert, s. _coerce): kleinster speicherbarer Wert ist 1, nicht 0,5 – sonst würde
+        # aus 0,5 still 0 (unter dem Minimum des Feldregisters, die eigene Sicherung wäre nicht importierbar).
+        style.outline_width = _clamp(style.outline_width, 1, 20)
         style.letter_spacing = _clamp(style.letter_spacing, -10, 50)
         style.line_spacing = _clamp(style.line_spacing, 0.5, 3)
         for name in ("shadow_color", "outline_color"):
@@ -248,13 +250,14 @@ def _coerce(value, default):
         if isinstance(default, int):
             return int(round(float(value)))
         if isinstance(default, float):
-            return float(value)
+            number = float(value)
+            return default if math.isnan(number) else number  # NaN übersteht das Klemmen sonst
         if isinstance(default, str):
             value = str(value)
             if default.startswith("#"):
                 return value.lower() if re.fullmatch(r"#[0-9a-fA-F]{6}", value) else default
             return value
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # OverflowError: int(round(inf))
         pass
     return default
 

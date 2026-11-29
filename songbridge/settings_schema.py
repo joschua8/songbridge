@@ -157,8 +157,7 @@ _FORMAT: list[Field] = [
     Field("format.shadow_opacity", "float", "Schatten: Deckkraft", "Deckkraft des Textschattens von 0 bis 1.",
           minimum=0, maximum=1),
     Field("format.outline", "bool", "Kontur um die Schrift", "Kontur (Umriss) um die Buchstaben."),
-    # Lader klemmt auf 0,5…20, rundet aber vorher auf eine ganze Zahl (int-Standardwert) – 0,5 ist nicht erreichbar
-    # (bekannter Fehler, tests/test_settings_files.py). Kleinster speicherbarer Wert ist 1.
+    # Lader rundet auf eine ganze Zahl (int-Standardwert) und klemmt auf 1…20.
     Field("format.outline_width", "int", "Kontur: Stärke", "Stärke der Kontur in Punkt.", minimum=1, maximum=20, unit="pt"),
     Field("format.outline_color", "color", "Kontur: Farbe", "Farbe der Kontur als #rrggbb."),
     Field("format.letter_spacing", "int", "Zeichenabstand", "Zusätzlicher Zeichenabstand in Punkt, negativ = enger.",

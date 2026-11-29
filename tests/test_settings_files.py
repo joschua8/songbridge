@@ -320,9 +320,11 @@ def test_export_float_fields_with_int_default_are_rounded() -> None:
     assert all(type(v) is int for v in (style.title_size, style.pair_spacing, style.outline_width))
 
 
-@pytest.mark.xfail(strict=True, reason="bug: _clamp(0, 0.5, 20) on the int default gives int(0.5) == 0, below the minimum")
 def test_export_outline_width_minimum_is_half_point() -> None:
-    assert ExportStyle.from_dict({"outline_width": 0}).outline_width >= 0.5
+    """Fixed in T19: the int value is clamped to 1 (the schema minimum), never rounded down to 0."""
+    for value in (0, 0.4, 0.5, -3):
+        width = ExportStyle.from_dict({"outline_width": value}).outline_width
+        assert width == 1 and type(width) is int
 
 
 @pytest.mark.xfail(strict=True, reason='bug: bool("false") is True - string booleans are not parsed')
