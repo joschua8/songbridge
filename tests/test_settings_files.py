@@ -95,6 +95,13 @@ DEFAULT_EXPORT_FILE = """{
   "blank_first": true,
   "title_slide": true,
   "title_size": 130,
+  "title": {
+    "font": null,
+    "color": null,
+    "bold": null,
+    "italic": null,
+    "uppercase": null
+  },
   "title_meta": true,
   "meta_size": 40,
   "title_center": true,

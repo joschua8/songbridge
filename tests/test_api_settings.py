@@ -75,7 +75,7 @@ EXPORT_KEYS = {
     "letter_spacing", "line_spacing", "lines_per_slide", "main", "margin_bottom", "margin_left", "margin_right",
     "margin_top", "meta_size", "outline", "outline_color", "outline_width", "pair_spacing", "pairs_per_slide",
     "shadow", "shadow_blur", "shadow_color", "shadow_distance", "shadow_opacity", "shrink_to_fit", "slide_break",
-    "smart_breaks", "title_center", "title_meta", "title_size", "title_slide", "translation", "valign",
+    "smart_breaks", "title", "title_center", "title_meta", "title_size", "title_slide", "translation", "valign",
 }
 TEXT_STYLE_DEFAULT = {"bold": True, "color": "#ffffff", "font": "Helvetica", "italic": False, "size": 85,
                       "uppercase": False}

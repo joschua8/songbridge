@@ -135,6 +135,16 @@ class TextStyle:
 
 
 @dataclass
+class TitleStyle:
+    """Eigene Formatierung der Titelfolie. None = „wie Liedtext“ (von ExportStyle.main geerbt)."""
+    font: str | None = None
+    color: str | None = None      # "#rrggbb"
+    bold: bool | None = None
+    italic: bool | None = None
+    uppercase: bool | None = None
+
+
+@dataclass
 class ExportStyle:
     """Alle einstellbaren Formatierungen. Standard = resources/BeispielZielFormatierung.json."""
     slide_break: str = "lines"    # lines: nach Zeilenzahl / paragraph: je Absatz der Vorlage eine Folie
@@ -167,7 +177,8 @@ class ExportStyle:
     shrink_to_fit: bool = False   # ProPresenter verkleinert Schrift, wenn der Text nicht passt
     blank_first: bool = True      # leere Folie vor dem Liedtext
     title_slide: bool = True      # Folie mit dem Liedtitel vor dem Liedtext (nach der leeren Folie)
-    title_size: float = 130       # Schriftgröße des Titels (Schrift/Farbe wie Liedtext)
+    title_size: float = 130       # Schriftgröße des Titels (bleibt flach: bestehende Dateien!)
+    title: TitleStyle = field(default_factory=TitleStyle)  # übrige Titelformatierung, None = wie Liedtext
     title_meta: bool = True       # Autor, Copyright und CCLI-Nummer unter dem Titel
     meta_size: float = 40         # Schriftgröße dieser Angaben
     title_center: bool = True     # Titel senkrecht in der Folienmitte statt in der Liedtext-Box
@@ -187,6 +198,8 @@ class ExportStyle:
             value = data[f.name]
             if isinstance(default, TextStyle):
                 setattr(style, f.name, _text_style(value, default))
+            elif isinstance(default, TitleStyle):
+                setattr(style, f.name, _title_style(value))
             elif isinstance(default, dict):
                 setattr(style, f.name, _hotkeys(value, default))
             else:
@@ -260,6 +273,30 @@ def _text_style(data, default: TextStyle) -> TextStyle:
         ts.font = default.font
     ts.size = _clamp(float(ts.size), 8, 300)
     return ts
+
+
+def _title_style(data) -> TitleStyle:
+    """Tolerant: fehlende, `null` oder ungültige Werte (auch unbekannte Schriften) → None (= wie Liedtext)."""
+    ts = TitleStyle()
+    if not isinstance(data, dict):
+        return ts
+    font = data.get("font")
+    if isinstance(font, str) and font in FONTS:
+        ts.font = font
+    color = data.get("color")
+    if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+        ts.color = color.lower()
+    for name in ("bold", "italic", "uppercase"):
+        value = data.get(name)
+        if isinstance(value, bool):
+            setattr(ts, name, value)
+    return ts
+
+
+def effective_title_style(style: ExportStyle) -> TextStyle:
+    """Formatierung der Titelfolie: Liedtext-Stil mit Titelgröße, gesetzte Titelfelder überschreiben ihn."""
+    overrides = {k: v for k, v in asdict(style.title).items() if v is not None}
+    return replace(style.main, size=style.title_size, **overrides)
 
 
 def _hotkeys(data, default: dict) -> dict:
