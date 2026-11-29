@@ -273,7 +273,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.1, AK-2.3, AK-2.6
   - Abhängig: T29, T10
 
-- [ ] **T31 UI: Karte „Claude (MCP)“**
+- [x] **T31 UI: Karte „Claude (MCP)“**
   - Beschreibung: Karte am Ende (nach „Sicherung“); Status-Badge mit Text; `details` „Einrichten“
     mit `.snippet` aus `GET /api/mcp/info` + Kopieren (Fallback: Text markieren); Liste der letzten
     Änderungen (5, „Alle anzeigen“ bis 50), Rückgängig: ein Klick, bei Konflikt `armed`; leerer
