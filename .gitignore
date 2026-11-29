@@ -6,6 +6,7 @@
 /credentials.json
 /songs/
 /backup/
+/mcp_server.log*
 
 # Build output
 __pycache__/

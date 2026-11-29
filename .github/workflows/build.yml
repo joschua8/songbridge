@@ -81,6 +81,23 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:5123/api/config && break; sleep 1; done
           curl -sf http://127.0.0.1:5123/api/config | grep -q '"${{ needs.version.outputs.version }}"'
           curl -sf http://127.0.0.1:5123/ > /dev/null
+      # `SongBridge --mcp` (MCP server for Claude): initialize + tools/list over stdin/stdout. stdout must hold
+      # exactly the two JSON-RPC answers – no banner, no browser, no update (docs/architecture.md 7.2).
+      - name: Smoke test (MCP)
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          export SONGBRIDGE_NO_UPDATE=1
+          export SONGBRIDGE_DATA=mcp-smoke-data
+          init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+          list='{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+          out="$(printf '%s\n%s\n' "$init" "$list" | ./dist/SongBridge* --mcp)"
+          printf '%s\n' "$out" | cut -c1-300
+          test "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 2
+          printf '%s\n' "$out" | head -n 1 | grep -q '"serverInfo":{"name":"songbridge","version":"${{ needs.version.outputs.version }}"}'
+          printf '%s\n' "$out" | tail -n 1 | grep -q '"name":"songbridge_update_settings"'
+          test -s mcp-smoke-data/mcp_server.log
       - name: Package
         shell: bash
         run: |

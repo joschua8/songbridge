@@ -21,7 +21,9 @@ a = Analysis(
         *copy_metadata("keyring"),  # keyring finds its backends (system keychain) via the package metadata
     ],
     # songbridge/version.py is written by the build (missing when running from source)
-    hiddenimports=pb2 + ["songbridge.version"] + collect_submodules("keyring.backends"),
+    hiddenimports=pb2 + ["songbridge.version"] + collect_submodules("keyring.backends")
+    # `--mcp` (MCP server for Claude) is imported only inside a branch of main.py – list it explicitly.
+    + collect_submodules("songbridge.mcp"),
     # pymupdf >= 2 imports an AI layout module (onnxruntime + model files) that SongBridge does not need
     # (it only renders PDF pages to images). When bundled, its data files were missing and the playlist
     # export crashed. Without the module, pymupdf catches the ImportError itself.
@@ -39,6 +41,8 @@ exe = EXE(
     a.binaries,
     a.datas,
     name="SongBridge",
-    console=True,  # the window shows address/data folder; closing it quits the program
+    # The window shows address/data folder; closing it quits the program. A console program also keeps
+    # stdin/stdout usable as pipes for `SongBridge --mcp` (Claude speaks JSON-RPC over them).
+    console=True,
     upx=False,
 )
