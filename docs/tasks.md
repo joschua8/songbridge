@@ -292,7 +292,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
 
 ## Phase 5 – Abschluss
 
-- [ ] **T33 Anleitung ergänzen**
+- [x] **T33 Anleitung ergänzen**
   - Beschreibung: Abschnitte „Einstellungen sichern und wiederherstellen“ und „Claude einbinden“
     (Claude Desktop, Claude Code, nur lokal, macOS-Hinweis nach Update) in `ANLEITUNG.md` und
     `GUIDE.md`; Entwickler-Befehle (ruff, mypy, pytest) als kurzer Abschnitt in `GUIDE.md`.
