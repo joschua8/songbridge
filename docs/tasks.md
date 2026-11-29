@@ -40,14 +40,14 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-0.1, AK-0.2
   - Abhängig: T01 · ∥ T02, T03, T27
 
-- [ ] **T05 Tests: .sng- und Freitext-Parser**
+- [x] **T05 Tests: .sng- und Freitext-Parser**
   - Beschreibung: Charakterisierung von `parse_sng`, `read_sng`, `build_sng` (Rundreise),
     `parse_freetext`, `detect_bilingual`, `norm_title`, `song_to_freetext` anhand der Fixtures.
   - Dateien: `tests/test_sng.py`, `tests/test_freetext.py`, `tests/fixtures/freetext/*`
   - AK: AK-0.2, AK-0.4
   - Abhängig: T04 · ∥ T06, T07, T08, T09
 
-- [ ] **T06 Golden Master für den .pro-Export**
+- [x] **T06 Golden Master für den .pro-Export**
   - Beschreibung: `tests/tools/make_golden.py` erzeugt `.pro`/`.json` je Fixture für Standardstil
     und 2–3 Varianten (zweisprachig, Kontur, `title_center=false`). `tests/test_export.py`: Datei
     ist gültiges Protobuf (`presentation_pb2` parst), Titelfolie vorhanden, Schrift/Größe/Farbe im RTF,
@@ -56,7 +56,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-0.2, AK-0.4
   - Abhängig: T04 · ∥ T05, T07, T08, T09
 
-- [ ] **T07 Tests: Playlist-Erzeugung**
+- [x] **T07 Tests: Playlist-Erzeugung**
   - Beschreibung: nachgebauter Ablaufplan in `tests/fixtures/ct/plan_*.json`, Bibliothek aus
     Golden-`.pro` in `tmp_path`; Playlist erzeugen, Protobuf parsen, `uuid4` normalisieren, mit
     gespeicherter Erwartung vergleichen (Kopfzeilen, Farben, Makro-Regeln, fehlendes Lied).
@@ -64,7 +64,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-0.2, AK-0.4
   - Abhängig: T04 · ∥ T05, T06, T08, T09
 
-- [ ] **T08 Tests: Laden/Speichern aller Einstellungsdateien**
+- [x] **T08 Tests: Laden/Speichern aller Einstellungsdateien**
   - Beschreibung: `export_settings.json`, `playlist_settings.json`, `app_settings.json`,
     `pp_aliases.json`, `credentials.json` – fehlend, leer, kein JSON, Liste statt Objekt, falsche
     Typen, unbekannte Felder; Rundreise speichern → laden; exakter Dateiinhalt (Einrückung,
@@ -73,7 +73,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-0.2
   - Abhängig: T04 · ∥ T05, T06, T07, T09
 
-- [ ] **T09 Tests: bestehende Einstellungs-Endpunkte**
+- [x] **T09 Tests: bestehende Einstellungs-Endpunkte**
   - Beschreibung: Flask-Testclient für `GET/PUT /api/export/settings`, `PUT /api/playlist/settings`
     (inkl. Fehlertexte bei fehlenden Ordnern), `GET/PUT /api/settings`, `GET /api/config`,
     `PUT /api/update/settings`. Heutige Antworten als Erwartung.
