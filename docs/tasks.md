@@ -81,7 +81,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-0.4
   - Abhängig: T04 · ∥ T05, T06, T07, T08
 
-- [ ] **T10 CI-Gate vor Build und Release** — freigegeben (29.11.)
+- [x] **T10 CI-Gate vor Build und Release** — freigegeben (29.11.)
   - Beschreibung: Job `checks` (ruff, mypy, pytest); `build: needs: [version, checks]`;
     `pytest -m "not slow"` in der Build-Matrix vor PyInstaller. Release unverändert an `build`.
   - Dateien: `.github/workflows/build.yml`
