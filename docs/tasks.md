@@ -243,7 +243,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.1
   - Abhängig: T01 · ∥ alle Pakete ab T02 (neue Dateien)
 
-- [ ] **T28 MCP-Client und Fehlertexte**
+- [x] **T28 MCP-Client und Fehlertexte**
   - Beschreibung: `songbridge/mcp/client.py`: URL aus `SONGBRIDGE_URL` → `runtime.json` → 5005,
     Identitäts-/`apiVersion`-Prüfung, Abbildung auf die deutschen Texte (nicht gestartet, startet/
     Update, neu starten, Fehlertext der API). Tests gegen Flask-Testserver in einem Thread und
