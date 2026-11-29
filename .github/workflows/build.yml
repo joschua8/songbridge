@@ -2,6 +2,8 @@
 # Result: downloadable as artifacts of each run under "Actions".
 # Every push to master is also published as a GitHub Release – that is where the program fetches
 # its updates from (updater.py). Version number: date + run number, e.g. 2026.10.09.42.
+# Gate: lint, type check and tests (job "checks") must pass before anything is built; the build matrix
+# runs the fast tests on macOS and Windows too. release needs build, so a failed check means no release.
 name: Build
 
 on:
@@ -26,8 +28,26 @@ jobs:
       - id: v
         run: echo "version=$(date -u +%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check .
+      - name: Type check
+        run: mypy
+      - name: Tests
+        run: python -m pytest
+
   build:
-    needs: version
+    needs: [version, checks]
     strategy:
       fail-fast: false
       matrix:
@@ -45,7 +65,9 @@ jobs:
       - name: Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
+          pip install -r requirements-dev.txt pyinstaller
+      - name: Tests (platform)
+        run: python -m pytest -m "not slow"
       - name: Version number
         shell: bash
         run: echo '__version__ = "${{ needs.version.outputs.version }}"' > songbridge/version.py
