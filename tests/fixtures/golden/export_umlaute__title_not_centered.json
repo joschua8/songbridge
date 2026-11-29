@@ -1,0 +1,1028 @@
+application_info {
+  platform: PLATFORM_MACOS
+  platform_version {
+    major_version: 27
+  }
+  application: APPLICATION_PROPRESENTER
+  application_version {
+    major_version: 21
+    minor_version: 3
+    build: "352518178"
+  }
+}
+uuid {
+  string: "F58FA1DA-EA7D-52D3-8C31-A81BA4E65FF6"
+}
+name: "umlaute"
+background {
+  color {
+  }
+  is_enabled: true
+}
+chord_chart {
+  platform: PLATFORM_MACOS
+}
+selected_arrangement {
+  string: "02DFA4E8-FC8B-5460-8C43-BEF6A79DB711"
+}
+arrangements {
+  uuid {
+    string: "02DFA4E8-FC8B-5460-8C43-BEF6A79DB711"
+  }
+  name: "Standard"
+  group_identifiers {
+    string: "D4F65E3A-590A-573A-AEB2-3A009B592932"
+  }
+  group_identifiers {
+    string: "029B9B4E-FCDF-5427-80E7-7B06449DBE9C"
+  }
+  group_identifiers {
+    string: "3320D693-3B02-540F-BEFB-7E1EDF7A0D53"
+  }
+  group_identifiers {
+    string: "6D5906A9-1A6D-51DB-9A5F-020E83B10BDC"
+  }
+  group_identifiers {
+    string: "3F85D5C6-A66B-54B7-8644-D639516273EB"
+  }
+}
+cue_groups {
+  group {
+    uuid {
+      string: "D4F65E3A-590A-573A-AEB2-3A009B592932"
+    }
+    name: "Blank"
+    color {
+      red: 0.2
+      green: 0.2
+      blue: 0.2
+      alpha: 1.0
+    }
+    hotKey {
+    }
+  }
+  cue_identifiers {
+    string: "D4367567-9071-5C90-B8E0-2C103E038FC6"
+  }
+}
+cue_groups {
+  group {
+    uuid {
+      string: "029B9B4E-FCDF-5427-80E7-7B06449DBE9C"
+    }
+    name: "Title"
+    color {
+      red: 1.0
+      green: 1.0
+      blue: 1.0
+      alpha: 1.0
+    }
+    hotKey {
+    }
+  }
+  cue_identifiers {
+    string: "D7B72484-B331-55CA-8A78-3F34ECB6A9B3"
+  }
+}
+cue_groups {
+  group {
+    uuid {
+      string: "3320D693-3B02-540F-BEFB-7E1EDF7A0D53"
+    }
+    name: "Verse 1"
+    color {
+      red: 1.0
+      green: 1.0
+      alpha: 1.0
+    }
+    hotKey {
+    }
+  }
+  cue_identifiers {
+    string: "CD20A84A-1166-58A2-B423-5EF1902E1712"
+  }
+}
+cue_groups {
+  group {
+    uuid {
+      string: "6D5906A9-1A6D-51DB-9A5F-020E83B10BDC"
+    }
+    name: "Chorus"
+    color {
+      red: 1.0
+      alpha: 1.0
+    }
+    hotKey {
+    }
+  }
+  cue_identifiers {
+    string: "0BE1C4CD-5F3F-58DD-A19D-1444E1F9A878"
+  }
+}
+cue_groups {
+  group {
+    uuid {
+      string: "3F85D5C6-A66B-54B7-8644-D639516273EB"
+    }
+    name: "Bridge"
+    color {
+      blue: 1.0
+      alpha: 1.0
+    }
+    hotKey {
+    }
+  }
+  cue_identifiers {
+    string: "8CABF786-418B-5412-AE29-0AD558BE0643"
+  }
+}
+cues {
+  uuid {
+    string: "D4367567-9071-5C90-B8E0-2C103E038FC6"
+  }
+  hot_key {
+  }
+  actions {
+    uuid {
+      string: "B50293A5-800E-5103-AB37-6BE49EAA62AD"
+    }
+    isEnabled: true
+    type: ACTION_TYPE_PRESENTATION_SLIDE
+    slide {
+      presentation {
+        base_slide {
+          elements {
+            element {
+              uuid {
+                string: "29E77654-7374-5F84-A094-84B34FAF32E2"
+              }
+              name: "TextBox"
+              bounds {
+                origin {
+                }
+                size {
+                  width: 1920.0
+                  height: 890.0
+                }
+              }
+              rotation: 360.0
+              opacity: 1.0
+              path {
+                closed: true
+                points {
+                  point {
+                  }
+                  q0 {
+                  }
+                  q1 {
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                }
+                points {
+                  point {
+                    y: 1.0
+                  }
+                  q0 {
+                    y: 1.0
+                  }
+                  q1 {
+                    y: 1.0
+                  }
+                }
+                shape {
+                  type: TYPE_RECTANGLE
+                }
+              }
+              fill {
+                color {
+                  alpha: 1.0
+                }
+                enable: true
+              }
+              stroke {
+                color {
+                  alpha: 1.0
+                }
+              }
+              shadow {
+                color {
+                }
+              }
+              feather {
+              }
+              text {
+                attributes {
+                  font {
+                    name: "Helvetica"
+                    size: 85.0
+                    family: "Helvetica"
+                  }
+                  text_solid_fill {
+                    red: 1.0
+                    green: 1.0
+                    blue: 1.0
+                    alpha: 1.0
+                  }
+                  underline_style {
+                  }
+                  paragraph_style {
+                    alignment: ALIGNMENT_CENTER
+                    line_height_multiple: 1.0
+                    text_list {
+                    }
+                  }
+                  strikethrough_style {
+                  }
+                }
+                shadow {
+                  angle: 315.00000247078003
+                  offset: 5.656854249492381
+                  color {
+                    alpha: 1.0
+                  }
+                  opacity: 1.0
+                }
+                rtf_data: "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2907\n\\cocoatextscaling0\\cocoaplatform0{\\fonttbl}\n{\\colortbl;\\red255\\green255\\blue255;}\n{\\*\\expandedcolortbl;;}\n}"
+                vertical_alignment: VERTICAL_ALIGNMENT_BOTTOM
+                margins {
+                }
+                is_superscript_standardized: true
+                transformDelimiter: "  \342\200\242  "
+                chord_pro {
+                  color {
+                    red: 0.993
+                    green: 0.76
+                    blue: 0.032
+                    alpha: 1.0
+                  }
+                }
+              }
+              text_line_mask {
+                enabled: true
+                height_offset: 3.0
+              }
+            }
+            info: 3
+            text_scroller {
+              scroll_rate: 0.5
+              should_repeat: true
+              repeat_distance: 0.052083333333333336
+            }
+          }
+          background_color {
+            alpha: 1.0
+          }
+          size {
+            width: 1920.0
+            height: 1080.0
+          }
+          uuid {
+            string: "02992BD2-D65A-57ED-A3DE-49F5FEC5C98F"
+          }
+        }
+        chord_chart {
+          platform: PLATFORM_MACOS
+        }
+      }
+    }
+  }
+  isEnabled: true
+}
+cues {
+  uuid {
+    string: "D7B72484-B331-55CA-8A78-3F34ECB6A9B3"
+  }
+  hot_key {
+  }
+  actions {
+    uuid {
+      string: "04987A01-D94C-5509-9987-3C23D1279ACC"
+    }
+    isEnabled: true
+    type: ACTION_TYPE_PRESENTATION_SLIDE
+    slide {
+      presentation {
+        base_slide {
+          elements {
+            element {
+              uuid {
+                string: "79EA67C7-B8B4-52FF-A364-AFCC5105C1CD"
+              }
+              name: "TextBox"
+              bounds {
+                origin {
+                }
+                size {
+                  width: 1920.0
+                  height: 890.0
+                }
+              }
+              rotation: 360.0
+              opacity: 1.0
+              path {
+                closed: true
+                points {
+                  point {
+                  }
+                  q0 {
+                  }
+                  q1 {
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                }
+                points {
+                  point {
+                    y: 1.0
+                  }
+                  q0 {
+                    y: 1.0
+                  }
+                  q1 {
+                    y: 1.0
+                  }
+                }
+                shape {
+                  type: TYPE_RECTANGLE
+                }
+              }
+              fill {
+                color {
+                  alpha: 1.0
+                }
+                enable: true
+              }
+              stroke {
+                color {
+                  alpha: 1.0
+                }
+              }
+              shadow {
+                color {
+                }
+              }
+              feather {
+              }
+              text {
+                attributes {
+                  font {
+                    name: "Helvetica"
+                    size: 85.0
+                    family: "Helvetica"
+                  }
+                  text_solid_fill {
+                    red: 1.0
+                    green: 1.0
+                    blue: 1.0
+                    alpha: 1.0
+                  }
+                  underline_style {
+                  }
+                  paragraph_style {
+                    alignment: ALIGNMENT_CENTER
+                    line_height_multiple: 1.0
+                    text_list {
+                    }
+                  }
+                  strikethrough_style {
+                  }
+                }
+                shadow {
+                  angle: 315.00000247078003
+                  offset: 5.656854249492381
+                  color {
+                    alpha: 1.0
+                  }
+                  opacity: 1.0
+                }
+                rtf_data: "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2907\n\\cocoatextscaling0\\cocoaplatform0{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica-Bold;\\f1\\fswiss\\fcharset0 Helvetica;\\f2\\fswiss\\fcharset0 Arial-ItalicMT;\\f3\\fswiss\\fcharset0 Helvetica;\n}\n{\\colortbl;\\red255\\green255\\blue255;}\n{\\*\\expandedcolortbl;;}\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs260 \\cf1 \\expnd0\\expndtw0\\kerning0\nGr\\\'f6\\\'dfer als die Nacht\n\\f1\\b0\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\fs48 \\cf1 \\expnd0\\expndtw0\\kerning0\n\\\'a0\n\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\f3\\fs80 \\cf1 \\expnd0\\expndtw0\\kerning0\nJ\\\'fcrgen Wei\\\'df}"
+                vertical_alignment: VERTICAL_ALIGNMENT_BOTTOM
+                margins {
+                }
+                is_superscript_standardized: true
+                transformDelimiter: "  \342\200\242  "
+                chord_pro {
+                  color {
+                    red: 0.993
+                    green: 0.76
+                    blue: 0.032
+                    alpha: 1.0
+                  }
+                }
+              }
+              text_line_mask {
+                enabled: true
+                height_offset: 3.0
+              }
+            }
+            info: 3
+            text_scroller {
+              scroll_rate: 0.5
+              should_repeat: true
+              repeat_distance: 0.052083333333333336
+            }
+          }
+          background_color {
+            alpha: 1.0
+          }
+          size {
+            width: 1920.0
+            height: 1080.0
+          }
+          uuid {
+            string: "53A41CA2-7699-5860-9E6D-4700EF9517D1"
+          }
+        }
+        chord_chart {
+          platform: PLATFORM_MACOS
+        }
+      }
+    }
+  }
+  isEnabled: true
+}
+cues {
+  uuid {
+    string: "CD20A84A-1166-58A2-B423-5EF1902E1712"
+  }
+  hot_key {
+    code: KEY_CODE_ANSI_A
+  }
+  actions {
+    uuid {
+      string: "2CC03E94-3403-5A26-BFD0-166F57BBF5F0"
+    }
+    isEnabled: true
+    type: ACTION_TYPE_PRESENTATION_SLIDE
+    slide {
+      presentation {
+        base_slide {
+          elements {
+            element {
+              uuid {
+                string: "95C85459-91B5-5E13-9951-CB2B5335FA51"
+              }
+              name: "TextBox"
+              bounds {
+                origin {
+                }
+                size {
+                  width: 1920.0
+                  height: 890.0
+                }
+              }
+              rotation: 360.0
+              opacity: 1.0
+              path {
+                closed: true
+                points {
+                  point {
+                  }
+                  q0 {
+                  }
+                  q1 {
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                }
+                points {
+                  point {
+                    y: 1.0
+                  }
+                  q0 {
+                    y: 1.0
+                  }
+                  q1 {
+                    y: 1.0
+                  }
+                }
+                shape {
+                  type: TYPE_RECTANGLE
+                }
+              }
+              fill {
+                color {
+                  alpha: 1.0
+                }
+                enable: true
+              }
+              stroke {
+                color {
+                  alpha: 1.0
+                }
+              }
+              shadow {
+                color {
+                }
+              }
+              feather {
+              }
+              text {
+                attributes {
+                  font {
+                    name: "Helvetica"
+                    size: 85.0
+                    family: "Helvetica"
+                  }
+                  text_solid_fill {
+                    red: 1.0
+                    green: 1.0
+                    blue: 1.0
+                    alpha: 1.0
+                  }
+                  underline_style {
+                  }
+                  paragraph_style {
+                    alignment: ALIGNMENT_CENTER
+                    line_height_multiple: 1.0
+                    text_list {
+                    }
+                  }
+                  strikethrough_style {
+                  }
+                }
+                shadow {
+                  angle: 315.00000247078003
+                  offset: 5.656854249492381
+                  color {
+                    alpha: 1.0
+                  }
+                  opacity: 1.0
+                }
+                rtf_data: "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2907\n\\cocoatextscaling0\\cocoaplatform0{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica-Bold;\\f1\\fswiss\\fcharset0 Helvetica;\\f2\\fswiss\\fcharset0 Arial-ItalicMT;\n}\n{\\colortbl;\\red255\\green255\\blue255;}\n{\\*\\expandedcolortbl;;}\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\n\\\'dcber T\\\'e4ler, \\\'fcber H\\\'f6hen\n\\f1\\b0\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\nL\\\'e4sst du mich nicht allein gehen}"
+                vertical_alignment: VERTICAL_ALIGNMENT_BOTTOM
+                margins {
+                }
+                is_superscript_standardized: true
+                transformDelimiter: "  \342\200\242  "
+                chord_pro {
+                  color {
+                    red: 0.993
+                    green: 0.76
+                    blue: 0.032
+                    alpha: 1.0
+                  }
+                }
+              }
+              text_line_mask {
+                enabled: true
+                height_offset: 3.0
+              }
+            }
+            info: 3
+            text_scroller {
+              scroll_rate: 0.5
+              should_repeat: true
+              repeat_distance: 0.052083333333333336
+            }
+          }
+          background_color {
+            alpha: 1.0
+          }
+          size {
+            width: 1920.0
+            height: 1080.0
+          }
+          uuid {
+            string: "017BE248-06FF-5072-B603-A50C7AE828C5"
+          }
+        }
+        chord_chart {
+          platform: PLATFORM_MACOS
+        }
+      }
+    }
+  }
+  isEnabled: true
+}
+cues {
+  uuid {
+    string: "0BE1C4CD-5F3F-58DD-A19D-1444E1F9A878"
+  }
+  hot_key {
+    code: KEY_CODE_ANSI_C
+  }
+  actions {
+    uuid {
+      string: "8EE9C835-95E7-5D93-9AED-6D44348C1A16"
+    }
+    isEnabled: true
+    type: ACTION_TYPE_PRESENTATION_SLIDE
+    slide {
+      presentation {
+        base_slide {
+          elements {
+            element {
+              uuid {
+                string: "88F80C67-1284-5973-987A-363C9853CBEF"
+              }
+              name: "TextBox"
+              bounds {
+                origin {
+                }
+                size {
+                  width: 1920.0
+                  height: 890.0
+                }
+              }
+              rotation: 360.0
+              opacity: 1.0
+              path {
+                closed: true
+                points {
+                  point {
+                  }
+                  q0 {
+                  }
+                  q1 {
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                }
+                points {
+                  point {
+                    y: 1.0
+                  }
+                  q0 {
+                    y: 1.0
+                  }
+                  q1 {
+                    y: 1.0
+                  }
+                }
+                shape {
+                  type: TYPE_RECTANGLE
+                }
+              }
+              fill {
+                color {
+                  alpha: 1.0
+                }
+                enable: true
+              }
+              stroke {
+                color {
+                  alpha: 1.0
+                }
+              }
+              shadow {
+                color {
+                }
+              }
+              feather {
+              }
+              text {
+                attributes {
+                  font {
+                    name: "Helvetica"
+                    size: 85.0
+                    family: "Helvetica"
+                  }
+                  text_solid_fill {
+                    red: 1.0
+                    green: 1.0
+                    blue: 1.0
+                    alpha: 1.0
+                  }
+                  underline_style {
+                  }
+                  paragraph_style {
+                    alignment: ALIGNMENT_CENTER
+                    line_height_multiple: 1.0
+                    text_list {
+                    }
+                  }
+                  strikethrough_style {
+                  }
+                }
+                shadow {
+                  angle: 315.00000247078003
+                  offset: 5.656854249492381
+                  color {
+                    alpha: 1.0
+                  }
+                  opacity: 1.0
+                }
+                rtf_data: "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2907\n\\cocoatextscaling0\\cocoaplatform0{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica-Bold;\\f1\\fswiss\\fcharset0 Helvetica;\\f2\\fswiss\\fcharset0 Arial-ItalicMT;\n}\n{\\colortbl;\\red255\\green255\\blue255;}\n{\\*\\expandedcolortbl;;}\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\nGr\\\'f6\\\'dfer als die Nacht\n\\f1\\b0\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\nS\\\'fc\\\'dfer als der Tag\n\\f1\\b0\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\n\\\'c4rger, M\\\'fch und Plag\n\\f1\\b0\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\nWeicht, wenn deine G\\\'fcte wacht}"
+                vertical_alignment: VERTICAL_ALIGNMENT_BOTTOM
+                margins {
+                }
+                is_superscript_standardized: true
+                transformDelimiter: "  \342\200\242  "
+                chord_pro {
+                  color {
+                    red: 0.993
+                    green: 0.76
+                    blue: 0.032
+                    alpha: 1.0
+                  }
+                }
+              }
+              text_line_mask {
+                enabled: true
+                height_offset: 3.0
+              }
+            }
+            info: 3
+            text_scroller {
+              scroll_rate: 0.5
+              should_repeat: true
+              repeat_distance: 0.052083333333333336
+            }
+          }
+          background_color {
+            alpha: 1.0
+          }
+          size {
+            width: 1920.0
+            height: 1080.0
+          }
+          uuid {
+            string: "6C089C47-A454-5A76-BD2E-C36D02FFC695"
+          }
+        }
+        chord_chart {
+          platform: PLATFORM_MACOS
+        }
+      }
+    }
+  }
+  isEnabled: true
+}
+cues {
+  uuid {
+    string: "8CABF786-418B-5412-AE29-0AD558BE0643"
+  }
+  hot_key {
+    code: KEY_CODE_ANSI_B
+  }
+  actions {
+    uuid {
+      string: "10FDBEF2-EB79-557D-85C0-5C1CC86117D8"
+    }
+    isEnabled: true
+    type: ACTION_TYPE_PRESENTATION_SLIDE
+    slide {
+      presentation {
+        base_slide {
+          elements {
+            element {
+              uuid {
+                string: "7386CDA7-D21B-5865-915F-399E6BE7B136"
+              }
+              name: "TextBox"
+              bounds {
+                origin {
+                }
+                size {
+                  width: 1920.0
+                  height: 890.0
+                }
+              }
+              rotation: 360.0
+              opacity: 1.0
+              path {
+                closed: true
+                points {
+                  point {
+                  }
+                  q0 {
+                  }
+                  q1 {
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                }
+                points {
+                  point {
+                    y: 1.0
+                  }
+                  q0 {
+                    y: 1.0
+                  }
+                  q1 {
+                    y: 1.0
+                  }
+                }
+                shape {
+                  type: TYPE_RECTANGLE
+                }
+              }
+              fill {
+                color {
+                  alpha: 1.0
+                }
+                enable: true
+              }
+              stroke {
+                color {
+                  alpha: 1.0
+                }
+              }
+              shadow {
+                color {
+                }
+              }
+              feather {
+              }
+              text {
+                attributes {
+                  font {
+                    name: "Helvetica"
+                    size: 85.0
+                    family: "Helvetica"
+                  }
+                  text_solid_fill {
+                    red: 1.0
+                    green: 1.0
+                    blue: 1.0
+                    alpha: 1.0
+                  }
+                  underline_style {
+                  }
+                  paragraph_style {
+                    alignment: ALIGNMENT_CENTER
+                    line_height_multiple: 1.0
+                    text_list {
+                    }
+                  }
+                  strikethrough_style {
+                  }
+                }
+                shadow {
+                  angle: 315.00000247078003
+                  offset: 5.656854249492381
+                  color {
+                    alpha: 1.0
+                  }
+                  opacity: 1.0
+                }
+                rtf_data: "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2907\n\\cocoatextscaling0\\cocoaplatform0{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica-Bold;\\f1\\fswiss\\fcharset0 Helvetica;\\f2\\fswiss\\fcharset0 Arial-ItalicMT;\n}\n{\\colortbl;\\red255\\green255\\blue255;}\n{\\*\\expandedcolortbl;;}\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\n\\\'d6ffne, Sch\\\'f6pfer, unser Ohr}"
+                vertical_alignment: VERTICAL_ALIGNMENT_BOTTOM
+                margins {
+                }
+                is_superscript_standardized: true
+                transformDelimiter: "  \342\200\242  "
+                chord_pro {
+                  color {
+                    red: 0.993
+                    green: 0.76
+                    blue: 0.032
+                    alpha: 1.0
+                  }
+                }
+              }
+              text_line_mask {
+                enabled: true
+                height_offset: 3.0
+              }
+            }
+            info: 3
+            text_scroller {
+              scroll_rate: 0.5
+              should_repeat: true
+              repeat_distance: 0.052083333333333336
+            }
+          }
+          background_color {
+            alpha: 1.0
+          }
+          size {
+            width: 1920.0
+            height: 1080.0
+          }
+          uuid {
+            string: "B11C01A7-8C37-5923-A53D-FCDB8EB2C433"
+          }
+        }
+        chord_chart {
+          platform: PLATFORM_MACOS
+        }
+      }
+    }
+  }
+  isEnabled: true
+}
+ccli {
+  author: "J\303\274rgen Wei\303\237"
+  song_title: "Gr\303\266\303\237er als die Nacht"
+}
+timeline {
+  duration: 300.0
+}

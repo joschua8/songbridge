@@ -1,0 +1,833 @@
+application_info {
+  platform: PLATFORM_MACOS
+  platform_version {
+    major_version: 27
+  }
+  application: APPLICATION_PROPRESENTER
+  application_version {
+    major_version: 21
+    minor_version: 3
+    build: "352518178"
+  }
+}
+uuid {
+  string: "8DA98E32-CAC7-50D9-BD82-0694315DFA3F"
+}
+name: "cp1252"
+background {
+  color {
+  }
+  is_enabled: true
+}
+chord_chart {
+  platform: PLATFORM_MACOS
+}
+selected_arrangement {
+  string: "F966F814-C3AA-5889-996E-649D2699DDE9"
+}
+arrangements {
+  uuid {
+    string: "F966F814-C3AA-5889-996E-649D2699DDE9"
+  }
+  name: "Standard"
+  group_identifiers {
+    string: "20E87E5B-89E3-5D80-8D8F-CC69BA0ED66F"
+  }
+  group_identifiers {
+    string: "37DD9E9A-5F71-530D-95F3-A4ECAC247441"
+  }
+  group_identifiers {
+    string: "09BF4509-C1AD-5B1B-9C69-1573CFEBEAC1"
+  }
+  group_identifiers {
+    string: "41BDA9C4-A6F9-5CB0-811B-0E06A0490340"
+  }
+}
+cue_groups {
+  group {
+    uuid {
+      string: "20E87E5B-89E3-5D80-8D8F-CC69BA0ED66F"
+    }
+    name: "Blank"
+    color {
+      red: 0.2
+      green: 0.2
+      blue: 0.2
+      alpha: 1.0
+    }
+    hotKey {
+    }
+  }
+  cue_identifiers {
+    string: "372D2443-0451-5D64-8032-2FBCC92C0E52"
+  }
+}
+cue_groups {
+  group {
+    uuid {
+      string: "37DD9E9A-5F71-530D-95F3-A4ECAC247441"
+    }
+    name: "Title"
+    color {
+      red: 1.0
+      green: 1.0
+      blue: 1.0
+      alpha: 1.0
+    }
+    hotKey {
+    }
+  }
+  cue_identifiers {
+    string: "A314EB16-3B34-59A9-AE29-6A30D034C50F"
+  }
+}
+cue_groups {
+  group {
+    uuid {
+      string: "09BF4509-C1AD-5B1B-9C69-1573CFEBEAC1"
+    }
+    name: "Verse 1"
+    color {
+      red: 1.0
+      green: 1.0
+      alpha: 1.0
+    }
+    hotKey {
+    }
+  }
+  cue_identifiers {
+    string: "81CBE45F-599F-57BC-908C-4CC6E19AC06C"
+  }
+}
+cue_groups {
+  group {
+    uuid {
+      string: "41BDA9C4-A6F9-5CB0-811B-0E06A0490340"
+    }
+    name: "Verse 2"
+    color {
+      red: 1.0
+      green: 1.0
+      alpha: 1.0
+    }
+    hotKey {
+    }
+  }
+  cue_identifiers {
+    string: "1FDBC9B0-98AF-5A36-9579-B85C7AE78864"
+  }
+}
+cues {
+  uuid {
+    string: "372D2443-0451-5D64-8032-2FBCC92C0E52"
+  }
+  hot_key {
+  }
+  actions {
+    uuid {
+      string: "3693E5F6-E49F-5397-95E0-36493B3CCB40"
+    }
+    isEnabled: true
+    type: ACTION_TYPE_PRESENTATION_SLIDE
+    slide {
+      presentation {
+        base_slide {
+          elements {
+            element {
+              uuid {
+                string: "76BDA459-8D63-5840-8962-FBA1E0E3CE7F"
+              }
+              name: "TextBox"
+              bounds {
+                origin {
+                }
+                size {
+                  width: 1920.0
+                  height: 890.0
+                }
+              }
+              rotation: 360.0
+              opacity: 1.0
+              path {
+                closed: true
+                points {
+                  point {
+                  }
+                  q0 {
+                  }
+                  q1 {
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                }
+                points {
+                  point {
+                    y: 1.0
+                  }
+                  q0 {
+                    y: 1.0
+                  }
+                  q1 {
+                    y: 1.0
+                  }
+                }
+                shape {
+                  type: TYPE_RECTANGLE
+                }
+              }
+              fill {
+                color {
+                  alpha: 1.0
+                }
+                enable: true
+              }
+              stroke {
+                color {
+                  alpha: 1.0
+                }
+              }
+              shadow {
+                color {
+                }
+              }
+              feather {
+              }
+              text {
+                attributes {
+                  font {
+                    name: "Helvetica"
+                    size: 85.0
+                    family: "Helvetica"
+                  }
+                  text_solid_fill {
+                    red: 1.0
+                    green: 1.0
+                    blue: 1.0
+                    alpha: 1.0
+                  }
+                  underline_style {
+                  }
+                  paragraph_style {
+                    alignment: ALIGNMENT_CENTER
+                    line_height_multiple: 1.0
+                    text_list {
+                    }
+                  }
+                  strikethrough_style {
+                  }
+                }
+                shadow {
+                  angle: 315.00000247078003
+                  offset: 5.656854249492381
+                  color {
+                    alpha: 1.0
+                  }
+                  opacity: 1.0
+                }
+                rtf_data: "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2907\n\\cocoatextscaling0\\cocoaplatform0{\\fonttbl}\n{\\colortbl;\\red255\\green255\\blue255;}\n{\\*\\expandedcolortbl;;}\n}"
+                vertical_alignment: VERTICAL_ALIGNMENT_BOTTOM
+                margins {
+                }
+                is_superscript_standardized: true
+                transformDelimiter: "  \342\200\242  "
+                chord_pro {
+                  color {
+                    red: 0.993
+                    green: 0.76
+                    blue: 0.032
+                    alpha: 1.0
+                  }
+                }
+              }
+              text_line_mask {
+                enabled: true
+                height_offset: 3.0
+              }
+            }
+            info: 3
+            text_scroller {
+              scroll_rate: 0.5
+              should_repeat: true
+              repeat_distance: 0.052083333333333336
+            }
+          }
+          background_color {
+            alpha: 1.0
+          }
+          size {
+            width: 1920.0
+            height: 1080.0
+          }
+          uuid {
+            string: "4CB0432E-CF31-5F54-9388-A4B638512ACB"
+          }
+        }
+        chord_chart {
+          platform: PLATFORM_MACOS
+        }
+      }
+    }
+  }
+  isEnabled: true
+}
+cues {
+  uuid {
+    string: "A314EB16-3B34-59A9-AE29-6A30D034C50F"
+  }
+  hot_key {
+  }
+  actions {
+    uuid {
+      string: "B5D6C44D-0A6F-5C40-8C46-691096266D24"
+    }
+    isEnabled: true
+    type: ACTION_TYPE_PRESENTATION_SLIDE
+    slide {
+      presentation {
+        base_slide {
+          elements {
+            element {
+              uuid {
+                string: "7AACC074-D398-5E00-B802-2AC436513B4E"
+              }
+              name: "TextBox"
+              bounds {
+                origin {
+                }
+                size {
+                  width: 1920.0
+                  height: 1080.0
+                }
+              }
+              rotation: 360.0
+              opacity: 1.0
+              path {
+                closed: true
+                points {
+                  point {
+                  }
+                  q0 {
+                  }
+                  q1 {
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                }
+                points {
+                  point {
+                    y: 1.0
+                  }
+                  q0 {
+                    y: 1.0
+                  }
+                  q1 {
+                    y: 1.0
+                  }
+                }
+                shape {
+                  type: TYPE_RECTANGLE
+                }
+              }
+              fill {
+                color {
+                  alpha: 1.0
+                }
+                enable: true
+              }
+              stroke {
+                color {
+                  alpha: 1.0
+                }
+              }
+              shadow {
+                color {
+                }
+              }
+              feather {
+              }
+              text {
+                attributes {
+                  font {
+                    name: "Helvetica"
+                    size: 85.0
+                    family: "Helvetica"
+                  }
+                  text_solid_fill {
+                    red: 1.0
+                    green: 1.0
+                    blue: 1.0
+                    alpha: 1.0
+                  }
+                  underline_style {
+                  }
+                  paragraph_style {
+                    alignment: ALIGNMENT_CENTER
+                    line_height_multiple: 1.0
+                    text_list {
+                    }
+                  }
+                  strikethrough_style {
+                  }
+                }
+                shadow {
+                  angle: 315.00000247078003
+                  offset: 5.656854249492381
+                  color {
+                    alpha: 1.0
+                  }
+                  opacity: 1.0
+                }
+                rtf_data: "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2907\n\\cocoatextscaling0\\cocoaplatform0{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica-Bold;\\f1\\fswiss\\fcharset0 Helvetica;\\f2\\froman\\fcharset0 Georgia-Italic;\\f3\\fswiss\\fcharset0 Helvetica;\n}\n{\\colortbl;\\red255\\green255\\blue255;\\red255\\green215\\blue0;}\n{\\*\\expandedcolortbl;;;}\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs260 \\cf1 \\expnd0\\expndtw0\\kerning0\nAltes Lied f\\\'fcr Gr\\\'fc\\\'dfe\n\\f1\\b0\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\fs48 \\cf1 \\expnd0\\expndtw0\\kerning0\n\\\'a0\n\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\f3\\fs80 \\cf1 \\expnd0\\expndtw0\\kerning0\nK\\\'e4the M\\\'fcller\n\\f1\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\f3\\fs80 \\cf1 \\expnd0\\expndtw0\\kerning0\n\\\'a9 \\\'a9 1998 Testverlag}"
+                vertical_alignment: VERTICAL_ALIGNMENT_MIDDLE
+                margins {
+                }
+                is_superscript_standardized: true
+                transformDelimiter: "  \342\200\242  "
+                chord_pro {
+                  color {
+                    red: 0.993
+                    green: 0.76
+                    blue: 0.032
+                    alpha: 1.0
+                  }
+                }
+              }
+              text_line_mask {
+                enabled: true
+                height_offset: 3.0
+              }
+            }
+            info: 3
+            text_scroller {
+              scroll_rate: 0.5
+              should_repeat: true
+              repeat_distance: 0.052083333333333336
+            }
+          }
+          background_color {
+            alpha: 1.0
+          }
+          size {
+            width: 1920.0
+            height: 1080.0
+          }
+          uuid {
+            string: "BF711487-6B8C-5BF4-8FD7-850F00E3A373"
+          }
+        }
+        chord_chart {
+          platform: PLATFORM_MACOS
+        }
+      }
+    }
+  }
+  isEnabled: true
+}
+cues {
+  uuid {
+    string: "81CBE45F-599F-57BC-908C-4CC6E19AC06C"
+  }
+  hot_key {
+    code: KEY_CODE_ANSI_A
+  }
+  actions {
+    uuid {
+      string: "A48ED845-4142-5449-8FAC-E7F49AA5D880"
+    }
+    isEnabled: true
+    type: ACTION_TYPE_PRESENTATION_SLIDE
+    slide {
+      presentation {
+        base_slide {
+          elements {
+            element {
+              uuid {
+                string: "6A0341D3-6DEE-5C98-BE51-4EED8E23B0DA"
+              }
+              name: "TextBox"
+              bounds {
+                origin {
+                }
+                size {
+                  width: 1920.0
+                  height: 890.0
+                }
+              }
+              rotation: 360.0
+              opacity: 1.0
+              path {
+                closed: true
+                points {
+                  point {
+                  }
+                  q0 {
+                  }
+                  q1 {
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                }
+                points {
+                  point {
+                    y: 1.0
+                  }
+                  q0 {
+                    y: 1.0
+                  }
+                  q1 {
+                    y: 1.0
+                  }
+                }
+                shape {
+                  type: TYPE_RECTANGLE
+                }
+              }
+              fill {
+                color {
+                  alpha: 1.0
+                }
+                enable: true
+              }
+              stroke {
+                color {
+                  alpha: 1.0
+                }
+              }
+              shadow {
+                color {
+                }
+              }
+              feather {
+              }
+              text {
+                attributes {
+                  font {
+                    name: "Helvetica"
+                    size: 85.0
+                    family: "Helvetica"
+                  }
+                  text_solid_fill {
+                    red: 1.0
+                    green: 1.0
+                    blue: 1.0
+                    alpha: 1.0
+                  }
+                  underline_style {
+                  }
+                  paragraph_style {
+                    alignment: ALIGNMENT_CENTER
+                    line_height_multiple: 1.0
+                    text_list {
+                    }
+                  }
+                  strikethrough_style {
+                  }
+                }
+                shadow {
+                  angle: 315.00000247078003
+                  offset: 5.656854249492381
+                  color {
+                    alpha: 1.0
+                  }
+                  opacity: 1.0
+                }
+                rtf_data: "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2907\n\\cocoatextscaling0\\cocoaplatform0{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica-Bold;\\f1\\fswiss\\fcharset0 Helvetica;\\f2\\froman\\fcharset0 Georgia-Italic;\n}\n{\\colortbl;\\red255\\green255\\blue255;\\red255\\green215\\blue0;}\n{\\*\\expandedcolortbl;;;}\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\nGr\\\'fc\\\'dfe schick ich \\\'fcbers Meer\n\\f1\\b0\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\nFr\\\'f6hlich klingt\\\'92s von weit her}"
+                vertical_alignment: VERTICAL_ALIGNMENT_BOTTOM
+                margins {
+                }
+                is_superscript_standardized: true
+                transformDelimiter: "  \342\200\242  "
+                chord_pro {
+                  color {
+                    red: 0.993
+                    green: 0.76
+                    blue: 0.032
+                    alpha: 1.0
+                  }
+                }
+              }
+              text_line_mask {
+                enabled: true
+                height_offset: 3.0
+              }
+            }
+            info: 3
+            text_scroller {
+              scroll_rate: 0.5
+              should_repeat: true
+              repeat_distance: 0.052083333333333336
+            }
+          }
+          background_color {
+            alpha: 1.0
+          }
+          size {
+            width: 1920.0
+            height: 1080.0
+          }
+          uuid {
+            string: "863CC080-4C03-5144-BF78-DBAC0A62B212"
+          }
+        }
+        chord_chart {
+          platform: PLATFORM_MACOS
+        }
+      }
+    }
+  }
+  isEnabled: true
+}
+cues {
+  uuid {
+    string: "1FDBC9B0-98AF-5A36-9579-B85C7AE78864"
+  }
+  hot_key {
+    code: KEY_CODE_ANSI_S
+  }
+  actions {
+    uuid {
+      string: "FF3E0C73-5636-51B5-8069-1A966A83B5DA"
+    }
+    isEnabled: true
+    type: ACTION_TYPE_PRESENTATION_SLIDE
+    slide {
+      presentation {
+        base_slide {
+          elements {
+            element {
+              uuid {
+                string: "F4925C06-FC96-5AB0-B78E-ED5854C23A0E"
+              }
+              name: "TextBox"
+              bounds {
+                origin {
+                }
+                size {
+                  width: 1920.0
+                  height: 890.0
+                }
+              }
+              rotation: 360.0
+              opacity: 1.0
+              path {
+                closed: true
+                points {
+                  point {
+                  }
+                  q0 {
+                  }
+                  q1 {
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                  }
+                }
+                points {
+                  point {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q0 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                  q1 {
+                    x: 1.0
+                    y: 1.0
+                  }
+                }
+                points {
+                  point {
+                    y: 1.0
+                  }
+                  q0 {
+                    y: 1.0
+                  }
+                  q1 {
+                    y: 1.0
+                  }
+                }
+                shape {
+                  type: TYPE_RECTANGLE
+                }
+              }
+              fill {
+                color {
+                  alpha: 1.0
+                }
+                enable: true
+              }
+              stroke {
+                color {
+                  alpha: 1.0
+                }
+              }
+              shadow {
+                color {
+                }
+              }
+              feather {
+              }
+              text {
+                attributes {
+                  font {
+                    name: "Helvetica"
+                    size: 85.0
+                    family: "Helvetica"
+                  }
+                  text_solid_fill {
+                    red: 1.0
+                    green: 1.0
+                    blue: 1.0
+                    alpha: 1.0
+                  }
+                  underline_style {
+                  }
+                  paragraph_style {
+                    alignment: ALIGNMENT_CENTER
+                    line_height_multiple: 1.0
+                    text_list {
+                    }
+                  }
+                  strikethrough_style {
+                  }
+                }
+                shadow {
+                  angle: 315.00000247078003
+                  offset: 5.656854249492381
+                  color {
+                    alpha: 1.0
+                  }
+                  opacity: 1.0
+                }
+                rtf_data: "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2907\n\\cocoatextscaling0\\cocoaplatform0{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica-Bold;\\f1\\fswiss\\fcharset0 Helvetica;\\f2\\froman\\fcharset0 Georgia-Italic;\n}\n{\\colortbl;\\red255\\green255\\blue255;\\red255\\green215\\blue0;}\n{\\*\\expandedcolortbl;;;}\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\nS\\\'fc\\\'df und leise \\\'96 Gute Nacht\n\\f1\\b0\\fs24 \\cf0 \\kerning1\\expnd0\\expndtw0 \\\n\\pard\\qc\\partightenfactor0\n\n\\f0\\b\\fs170 \\cf1 \\expnd0\\expndtw0\\kerning0\nBis der Morgen neu erwacht}"
+                vertical_alignment: VERTICAL_ALIGNMENT_BOTTOM
+                margins {
+                }
+                is_superscript_standardized: true
+                transformDelimiter: "  \342\200\242  "
+                chord_pro {
+                  color {
+                    red: 0.993
+                    green: 0.76
+                    blue: 0.032
+                    alpha: 1.0
+                  }
+                }
+              }
+              text_line_mask {
+                enabled: true
+                height_offset: 3.0
+              }
+            }
+            info: 3
+            text_scroller {
+              scroll_rate: 0.5
+              should_repeat: true
+              repeat_distance: 0.052083333333333336
+            }
+          }
+          background_color {
+            alpha: 1.0
+          }
+          size {
+            width: 1920.0
+            height: 1080.0
+          }
+          uuid {
+            string: "3D054BF1-CA25-58BB-B4BD-BDF2098B08D2"
+          }
+        }
+        chord_chart {
+          platform: PLATFORM_MACOS
+        }
+      }
+    }
+  }
+  isEnabled: true
+}
+ccli {
+  author: "K\303\244the M\303\274ller"
+  song_title: "Altes Lied f\303\274r Gr\303\274\303\237e"
+  publisher: "\302\251 1998 Testverlag"
+}
+timeline {
+  duration: 300.0
+}
