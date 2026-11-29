@@ -115,7 +115,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.3
   - Abhängig: T06, T11 · ∥ T12
 
-- [ ] **T14 Titelformatierung im Export**
+- [x] **T14 Titelformatierung im Export**
   - Beschreibung: `build_rtf` mit `effective_title_style()`, zusätzlicher Fonteintrag `\f4` bzw.
     Farbe nur bei Abweichung; `preview()` liefert `titleStyle`. Tests: Golden Master byte-gleich;
     `title.bold=true` → `\b` auf Titelfolie, Liedtextfolien unverändert; Schrift/Farbe/kursiv/
@@ -124,7 +124,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.3, AK-0.4
   - Abhängig: T13
 
-- [ ] **T15 Feldregister und strikte Validierung**
+- [x] **T15 Feldregister und strikte Validierung**
   - Beschreibung: `songbridge/settings_schema.py` (`Field`, `FIELDS`, `get_field`, `validate`,
     `describe`) für `format.*` (inkl. `title.*`, Hotkeys), `playlist.*` (inkl. `macro_rules`, Pfade),
     `general.*`. Tests: Vollständigkeit gegen Dataclass-Felder, Grenzen, Enums, Farben, Schriften,
