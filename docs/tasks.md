@@ -196,7 +196,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-1.4, AK-1.5, AK-1.7, AK-1.8
   - Abhängig: T21
 
-- [ ] **T23 UI: Letzte Sicherungen wiederherstellen**
+- [x] **T23 UI: Letzte Sicherungen wiederherstellen**
   - Beschreibung: `details` „Letzte Sicherungen (n)“, leerer Zustand, „Wiederherstellen“ mit
     `armed`-Zweimal-Klick → Vorschau-Dialog aus T22.
   - Dateien: `songbridge/web/index.html`
