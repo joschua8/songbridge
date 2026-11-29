@@ -19,3 +19,5 @@ songbridge/version.py
 .vscode/
 .venv/
 .DS_Store
+/runtime.json
+/mcp_log*.jsonl

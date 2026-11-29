@@ -261,7 +261,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.2, AK-2.4, AK-2.5
   - Abhängig: T28
 
-- [ ] **T30 Start mit `--mcp`, Bundle, Ende-zu-Ende-Test**
+- [x] **T30 Start mit `--mcp`, Bundle, Ende-zu-Ende-Test**
   - Beschreibung: `songbridge/mcp/server.py` (`run()`, stdout-Schutz, Log); Weiche in
     `packaging/main.py` und `songbridge/__main__.py`; `SongBridge.spec` `hiddenimports` für
     `songbridge.mcp.*`; Test (`slow`): echte SongBridge im Thread, `python -m songbridge --mcp`
