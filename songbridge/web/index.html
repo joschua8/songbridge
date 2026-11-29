@@ -179,6 +179,9 @@ h3 { margin: 0 0 14px; font-size: 16px; }
 .stage .p { white-space: pre-wrap; overflow-wrap: break-word; }
 .style-pane { overflow-y: auto; }
 .style-pane form { padding: 0 16px; }
+.conflict-box:not(:empty) { padding: 12px 16px 0; }
+.conflict-box .notice, .pl-conflict .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.conflict-box .notice span, .pl-conflict .notice span { flex: 1 1 220px; }
 fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 12px 0 4px; }
 legend { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); padding: 0 6px 0 0; }
 .st-row { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 13px; }
@@ -565,6 +568,7 @@ Refrain</pre>
       <!-- Playlist -->
       <div class="panel pl-pane">
         <div class="pv-head"><h3 style="margin:0">ProPresenter-Playlist</h3><span class="muted" id="pl-saved" style="font-size:12px"></span></div>
+        <div class="pl-conflict conflict-box" id="pl-conflict" aria-live="polite"></div>
         <div class="inner">
           <div class="field"><label for="pl-name">Name der Playlist</label><input type="text" id="pl-name"></div>
           <button class="btn primary" id="pl-start" style="width:100%" disabled>.proPlaylist herunterladen</button>
@@ -625,6 +629,7 @@ Refrain</pre>
       <!-- Formatierung -->
       <div class="panel style-pane">
         <div class="pv-head"><h3 style="margin:0">Formatierung</h3><span class="muted" id="st-saved" style="font-size:12px" aria-live="polite"></span></div>
+        <div id="st-conflict" class="conflict-box" aria-live="polite"></div>
         <form id="st-form" autocomplete="off"></form>
         <div class="btn-row" style="margin-top:12px">
           <button class="btn small" id="st-reset">Auf Beispiel zurücksetzen</button>
@@ -740,6 +745,7 @@ Refrain</pre>
   <!-- ======================= Einstellungen ======================= -->
   <section class="tab" id="tab-settings" hidden>
     <div class="page-head"><div><h2>Einstellungen</h2><p>Anmeldung bei ChurchTools und Ordner der ProPresenter-Bibliothek.</p></div></div>
+    <div class="pl-conflict" id="s-pl-conflict" aria-live="polite"></div>
     <div class="settings">
       <div class="panel card">
         <h3>ChurchTools-Anmeldung</h3>
@@ -1621,18 +1627,88 @@ function setTitle(key, value) {
 }
 const inheritAllTitle = () => { style.title = Object.fromEntries(TITLE_KEYS.map(k => [k, null])); titleErrors = {}; };
 
+/* Schutz vor dem Überschreiben fremder Änderungen (W1, architecture.md 4.3): jede Speicherung schickt die
+   Revision des zuletzt geladenen/gespeicherten Stands mit. Hat Claude (oder ein anderes Fenster) inzwischen
+   geändert, antwortet der Server 409 – dann pausiert das automatische Speichern, bis „Neu laden“. */
+let styleRev = "", styleSeq = 0, styleSavedSeq = 0, styleSaving = Promise.resolve();
+let fmtConflict = null;  // {entry, changedBy} solange das Speichern pausiert
+const styleDirty = () => styleSeq !== styleSavedSeq;
+const touches = (entry, section) => (entry.changes || []).some(c => String(c.path || "").startsWith(section + "."));
+const hhmm = ts => { const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"}); };
+const viaClaude = entry => `Zuletzt geändert über Claude, ${hhmm(entry.ts)}`;
+// Neueste Protokollzeile, die einen Bereich betrifft (für den Text des Hinweises); null, wenn keine/Fehler.
+async function latestChange(section) {
+  try { return ((await api("/api/changes?limit=50")).changes || []).find(c => touches(c, section)) || null; }
+  catch { return null; }
+}
+// Hinweistext: wer hat was geändert (Zusammenfassung aus dem Protokoll, wenn vorhanden).
+function conflictWho(conflict, what, plural = false) {
+  const e = conflict.entry, mcp = conflict.changedBy === "mcp" || e?.source === "mcp";
+  const detail = e ? [e.summary, hhmm(e.ts)].filter(Boolean).join(", ") : "";
+  return mcp ? `Claude hat ${what} geändert${detail ? ` (${esc(detail)})` : ""}.`
+    : `${what[0].toUpperCase() + what.slice(1)} ${plural ? "wurden" : "wurde"} inzwischen an anderer Stelle geändert${
+      detail ? ` (${esc(detail)})` : " (z. B. in einem anderen Fenster)"}.`;
+}
+function renderFmtConflict() {
+  $("#st-conflict").innerHTML = fmtConflict ? `<div class="notice warn" id="st-conflict-msg"><span>Hinweis: ${conflictWho(fmtConflict, "die Formatierung")}
+    Deine Änderungen hier seitdem wurden <b>nicht gespeichert</b> – automatisches Speichern ist angehalten, bis du neu lädst.
+    „Neu laden“ übernimmt den gespeicherten Stand.</span>
+    <button type="button" class="btn small" id="st-reload">Neu laden</button></div>` : "";
+}
+function pauseStyle(conflict) {
+  clearTimeout(styleChanged.t);
+  fmtConflict = {...fmtConflict, ...conflict};
+  renderFmtConflict();
+  $("#st-saved").textContent = "Nicht gespeichert";
+}
+// Gespeicherten Stand der Formatierung übernehmen (nach Neu laden, Import, Rückgängig); beendet die Pause.
+function applyFormatState(fmt) {
+  style = fmt.style; styleDefaults = fmt.defaults; fonts = fmt.fonts;
+  styleRev = fmt.rev || "";
+  titleErrors = {};
+  clearTimeout(styleChanged.t);
+  styleSavedSeq = styleSeq; fmtConflict = null; renderFmtConflict();
+  fillStyleForm(); renderHotkeyRows();
+  $("#st-saved").textContent = "";
+  refreshPreview(true);
+}
+$("#st-conflict").addEventListener("click", async e => {
+  const b = e.target.closest("#st-reload"); if (!b) return;
+  b.disabled = true;
+  const entry = fmtConflict?.entry;
+  try {
+    applyFormatState(await api("/api/export/settings"));
+    if (entry?.source === "mcp") $("#st-saved").textContent = viaClaude(entry);
+    $("#st-form").querySelector("input, select, button")?.focus({preventScroll: true});
+  } catch (err) {
+    b.disabled = false;
+    $("#st-saved").textContent = "Neu laden fehlgeschlagen: " + err.message;
+  }
+});
+
 function styleChanged() {
   fillStyleForm();
   refreshPreview();
-  $("#st-saved").textContent = "Ändert …";
+  styleSeq++;
   clearTimeout(styleChanged.t);
+  if (fmtConflict) { pauseStyle({}); return; }  // pausiert: nichts speichern, Hinweis bleibt
+  $("#st-saved").textContent = "Ändert …";
   styleChanged.t = setTimeout(saveStyle, 500);
 }
-async function saveStyle() {
+// Speicherungen laufen nacheinander, damit jede die Revision der vorigen mitschickt.
+function saveStyle() {
   clearTimeout(styleChanged.t);
-  const sentTitle = {...style.title};
+  const run = styleSaving.then(saveStyleNow);
+  styleSaving = run.catch(() => {});
+  return run;
+}
+async function saveStyleNow() {
+  if (fmtConflict) { pauseStyle({}); return false; }
+  const sentTitle = {...style.title}, seq = styleSeq;
   try {
-    const res = await api("/api/export/settings", {method: "PUT", body: style});
+    const res = await api("/api/export/settings", {method: "PUT", body: styleRev ? {...style, baseRev: styleRev} : style});
+    styleRev = res.rev || styleRev;
+    styleSavedSeq = seq;
     // Vom Server verworfene Titelwerte (z. B. unbekannte Schrift) werden zu null = „wie Liedtext“.
     TITLE_KEYS.forEach(k => {
       if (sentTitle[k] != null && res.style.title?.[k] == null)
@@ -1643,7 +1719,17 @@ async function saveStyle() {
       fillStyleForm();
     }
     $("#st-saved").textContent = "Gespeichert ✓";
-  } catch (err) { $("#st-saved").textContent = "Speichern fehlgeschlagen: " + err.message; }
+    return true;
+  } catch (err) {
+    if (err.status === 409) {  // Claude (oder ein anderes Fenster) war schneller – nichts überschrieben
+      pauseStyle({changedBy: err.data?.changedBy || ""});
+      const entry = await latestChange("format");
+      if (entry && fmtConflict) { fmtConflict.entry = entry; renderFmtConflict(); }
+      return false;
+    }
+    $("#st-saved").textContent = "Speichern fehlgeschlagen: " + err.message;
+    return false;
+  }
 }
 
 $("#st-form").addEventListener("input", e => {
@@ -1896,7 +1982,7 @@ $("#pv-zoom").oninput = e => {
 
 async function initExport() {
   const cfg = await api("/api/export/settings");
-  style = cfg.style; styleDefaults = cfg.defaults; fonts = cfg.fonts;
+  style = cfg.style; styleDefaults = cfg.defaults; fonts = cfg.fonts; styleRev = cfg.rev || "";
   buildStyleForm(); fillStyleForm(); renderHotkeyRows();
   const z = store.get("pv-zoom");
   if (z) { $("#pv-zoom").value = z; $("#pv-slides").style.setProperty("--thumb", z + "px"); }
@@ -2203,8 +2289,44 @@ $("#s-ppapi-save").onclick = async () => {
 $("#s-ppapi").onkeydown = e => { if (e.key === "Enter") $("#s-ppapi-save").click(); };
 
 /* Einstellungen + Bibliothek */
+// Wie bei der Formatierung (W1): Speichern mit Revision; nach 409 pausiert, bis „Neu laden“.
+let plRev = "", plConflict = null, plLoaded = "", plRulesLoaded = "";
+const PL_INPUTS = [["#pl-root", "show_root"], ["#s-songlib", "song_library"], ["#s-silence", "silence_dir"],
+                   ["#s-macros", "macros_file"], ["#s-ppapi", "pp_api"]];
+// Ungespeicherte Eingaben: geänderte Einstellungen, getippte Pfade ohne „Übernehmen“, neue Makro-Regeln.
+const plDirty = () => !!plSettings && (JSON.stringify(plSettings) !== plLoaded
+  || PL_INPUTS.some(([sel, k]) => $(sel).value.trim() !== String(plSettings[k] ?? ""))
+  || JSON.stringify(readMacroRules()) !== plRulesLoaded);
+function renderPlConflict(after = "") {
+  const html = plConflict ? `<div class="notice warn"><span>Hinweis: ${conflictWho(plConflict, "die Playlist-Einstellungen", true)}
+    Deine letzte Änderung hier wurde <b>nicht gespeichert</b> – Speichern ist angehalten, bis du neu lädst.
+    „Neu laden“ übernimmt den gespeicherten Stand.</span>
+    <button type="button" class="btn small" data-pl-reload>Neu laden</button></div>` : after;
+  document.querySelectorAll(".pl-conflict").forEach(el => { el.innerHTML = html; });
+}
+async function plReload(entry) {
+  plConflict = null;
+  applyLibrary(await api("/api/playlist/library"));
+  renderPlConflict();
+  diffStale = true; duStale = true;
+  if (plan) renderPlan();
+  $("#pl-saved").textContent = entry?.source === "mcp" ? viaClaude(entry) : "";
+}
+document.querySelectorAll(".pl-conflict").forEach(box => box.addEventListener("click", async e => {
+  const b = e.target.closest("[data-pl-reload]"); if (!b) return;
+  b.disabled = true;
+  try { await plReload(plConflict?.entry); }
+  catch (err) { b.disabled = false; $("#pl-saved").textContent = "Neu laden fehlgeschlagen: " + err.message; }
+}));
+
 function applyLibrary(data) {
+  if (plConflict) {  // anderswo neu geladen (z. B. Reiterwechsel): Pause endet, Hinweis bleibt ehrlich
+    plConflict = null;
+    renderPlConflict('<div class="notice warn">Hinweis: Die Playlist-Einstellungen wurden neu geladen. Deine letzte Änderung hier wurde nicht gespeichert.</div>');
+  }
+  if (data.rev) plRev = data.rev;
   plLib = data; plSettings = data.settings;
+  plLoaded = JSON.stringify(plSettings);
   macroList = data.macros || [];
   $("#s-macros").value = plSettings.macros_file || "";
   $("#s-ppapi").value = plSettings.pp_api || "";
@@ -2239,18 +2361,29 @@ function applyLibrary(data) {
     data.libraryDirs.map(d => `<option value="${esc(d.path)}" ${d.path === data.songDir ? "selected" : ""}>${esc(d.name)}</option>`).join("");
   $("#pl-libs").innerHTML = data.libraries.map((l, i) => `<li><span>${i + 1}.</span><span>${esc(l)}</span>
     <button data-up="${i}" ${i ? "" : "disabled"} title="nach oben">↑</button><button data-down="${i}" ${i < data.libraries.length - 1 ? "" : "disabled"} title="nach unten">↓</button></li>`).join("");
+  plRulesLoaded = JSON.stringify(readMacroRules());
 }
 
 async function savePlSettings(rematch) {
+  if (plConflict) { renderPlConflict(); $("#pl-saved").textContent = "nicht gespeichert"; return false; }
   $("#pl-saved").textContent = "speichert …";
   $("#s-pp-msg").innerHTML = "";
   try {
-    applyLibrary(await api("/api/playlist/settings", {method: "PUT", body: plSettings}));
+    applyLibrary(await api("/api/playlist/settings", {method: "PUT", body: plRev ? {...plSettings, baseRev: plRev} : plSettings}));
+    renderPlConflict();  // ein Rest-Hinweis nach dem Neuladen ist erledigt
     $("#pl-saved").textContent = "gespeichert";
     diffStale = true; duStale = true;
     if (rematch && evSel && ctState.loggedIn) await loadPlan(evSel); else renderPlan();
     return true;
   } catch (err) {
+    if (err.status === 409) {  // Claude (oder ein anderes Fenster) war schneller – Eingaben bleiben stehen
+      plConflict = {changedBy: err.data?.changedBy || ""};
+      renderPlConflict();
+      $("#pl-saved").textContent = "nicht gespeichert";
+      const entry = await latestChange("playlist");
+      if (entry && plConflict) { plConflict.entry = entry; renderPlConflict(); }
+      return false;
+    }
     $("#pl-saved").textContent = "";
     $("#s-pp-msg").innerHTML = `<div class="notice error">${esc(err.message)}</div>`;
     applyLibrary(await api("/api/playlist/library"));
@@ -3237,12 +3370,7 @@ async function cfgApply() {
 
 // Nach dem Übernehmen: alle Karten und die Formatierung neu laden – ohne Neustart (AK-1.4).
 async function cfgReloadAll() {
-  const fmt = await api("/api/export/settings");
-  style = fmt.style; styleDefaults = fmt.defaults; fonts = fmt.fonts;
-  titleErrors = {};
-  fillStyleForm(); renderHotkeyRows();
-  $("#st-saved").textContent = "";
-  refreshPreview(true);
+  applyFormatState(await api("/api/export/settings"));
   diffStale = true; duStale = true;
   await openSettingsTab();
   if (plan) renderPlan();
@@ -3502,12 +3630,7 @@ function mcpDisarm(b) {
 async function mcpReloadAfter(change) {
   const paths = (change.changes || []).map(c => String(c.path || ""));
   if (paths.some(p => p.startsWith("format."))) {
-    const fmt = await api("/api/export/settings");
-    style = fmt.style; styleDefaults = fmt.defaults; fonts = fmt.fonts;
-    titleErrors = {};
-    fillStyleForm(); renderHotkeyRows();
-    $("#st-saved").textContent = "";
-    refreshPreview(true);
+    applyFormatState(await api("/api/export/settings"));
   }
   if (paths.some(p => !p.startsWith("format."))) {
     diffStale = true; duStale = true;
@@ -3578,9 +3701,70 @@ $("#s-mcp").addEventListener("click", e => {
 });
 $("#s-mcp-all").onclick = () => { mcpAll = !mcpAll; mcpRenderList(); };
 
+/* ---------------- Änderungen von außen (Claude, W1/AK-2.7) ---------------- */
+// Beim Zurückkehren ins Fenster: neue Protokolleinträge seit dem zuletzt gesehenen? Betreffen sie Formatierung
+// oder Playlist und weicht der gespeicherte Stand ab, wird ohne ungespeicherte Eingaben still neu geladen,
+// sonst erscheint derselbe Hinweis wie nach einem 409 (und das Speichern pausiert).
+let chSince = "", chSeen = new Set(), chBusy = false;
+async function changesInit() {
+  try {
+    const list = (await api("/api/changes?limit=50")).changes || [];
+    list.forEach(c => chSeen.add(c.id));
+    chSince = list[0]?.ts || new Date().toISOString();
+    // „Zuletzt geändert über Claude“, solange Claudes letzte Formatierungsänderung noch gilt
+    const last = list.find(c => touches(c, "format"));
+    const holds = c => { try { return JSON.stringify(getPath(style, c.path.slice(7))) === JSON.stringify(c.after); } catch { return false; } };
+    if (last?.source === "mcp" && !last.undone && last.changes.every(holds) && !$("#st-saved").textContent)
+      $("#st-saved").textContent = viaClaude(last);
+  } catch { chSince = new Date().toISOString(); }
+}
+async function fmtExternal(entry) {
+  const fmt = await api("/api/export/settings");
+  if (!fmt.rev || fmt.rev === styleRev) return;  // eigene Änderung oder schon geladen
+  if (fmtConflict) { fmtConflict.entry = entry; renderFmtConflict(); return; }
+  if (styleDirty() || drag) { pauseStyle({entry, changedBy: entry.source === "mcp" ? "mcp" : ""}); return; }
+  applyFormatState(fmt);
+  if (entry.source === "mcp") $("#st-saved").textContent = viaClaude(entry);
+}
+async function plExternal(entry) {
+  if (!plSettings) return;  // noch nicht geladen – wird beim Öffnen frisch geholt
+  const lib = await api("/api/playlist/library");
+  if (!lib.rev || lib.rev === plRev) return;
+  if (plConflict) { plConflict.entry = entry; renderPlConflict(); return; }
+  if (plDirty()) {
+    plConflict = {entry, changedBy: entry.source === "mcp" ? "mcp" : ""};
+    renderPlConflict();
+    return;
+  }
+  applyLibrary(lib);
+  diffStale = true; duStale = true;
+  if (plan) renderPlan();
+  if (entry.source === "mcp") $("#pl-saved").textContent = viaClaude(entry);
+}
+async function checkExternalChanges() {
+  if (chBusy || !chSince || document.visibilityState === "hidden") return;
+  chBusy = true;
+  try {
+    // eine Sekunde Überlappung (Zeitstempel sind sekundengenau); Doppelte fallen über die Kennung heraus
+    const since = new Date(Date.parse(chSince) - 1000).toISOString();
+    const list = (await api(`/api/changes?limit=50&since=${encodeURIComponent(since)}`)).changes || [];
+    const fresh = list.filter(c => !chSeen.has(c.id));
+    if (!fresh.length) return;
+    fresh.forEach(c => chSeen.add(c.id));
+    if (list[0]?.ts) chSince = list[0].ts;
+    const fmt = fresh.find(c => touches(c, "format")), pl = fresh.find(c => touches(c, "playlist"));
+    if (fmt) await fmtExternal(fmt).catch(() => {});
+    if (pl) await plExternal(pl).catch(() => {});
+    if (!$("#tab-settings").hidden) mcpLoad();  // Liste „Letzte Änderungen“ aktuell halten
+  } catch {} finally { chBusy = false; }
+}
+window.addEventListener("focus", checkExternalChanges);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkExternalChanges(); });
+
 /* ---------------- Start ---------------- */
 (async () => {
   await initExport();
+  await changesInit();
   const tab = store.get("tab");
   await loadSongs();
   refreshCtStatus().catch(() => {});
