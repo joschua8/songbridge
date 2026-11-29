@@ -282,7 +282,7 @@ Legende: **∥** = kann parallel zu den genannten Paketen laufen (getrennte Date
   - AK: AK-2.1, AK-2.4, AK-2.7
   - Abhängig: T26, T23 (gleiche Datei)
 
-- [ ] **T32 UI: Claude-Änderungen nicht überschreiben (W1)**
+- [x] **T32 UI: Claude-Änderungen nicht überschreiben (W1)**
   - Beschreibung: `saveStyle` sendet `baseRev`; bei 409 Autosave pausieren und Notice „Claude hat
     die Formatierung geändert (…) [Neu laden]“; beim Fenster-Fokus `GET /api/changes?since=`;
     `#st-saved` „Zuletzt geändert über Claude, HH:MM“. Gleiches für Playlist-Einstellungen.
