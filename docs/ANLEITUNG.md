@@ -43,6 +43,7 @@ Gibt es von früher schon einen Ordner **Liedbruecke** oder **Liederverwaltung**
 - `songs/` – die Liederdatenbank (.sng-Dateien)
 - `app_settings.json`, `playlist_settings.json`, `export_settings.json` – Einstellungen
 - `backup/` – Sicherungen überschriebener ProPresenter-Dateien und ersetzter Lieder
+  (unter `backup/einstellungen/` die automatischen Sicherungen der Einstellungen)
 
 Zum Umziehen auf einen anderen Rechner einfach diesen Ordner mitkopieren.
 Ein anderer Ort lässt sich über die Umgebungsvariable `SONGBRIDGE_DATA` einstellen.
@@ -55,6 +56,40 @@ Schlüsselbund des Computers (macOS-Schlüsselbund bzw. Windows-Anmeldeinformati
 bei jedem Start – auch nach einem Neustart des Computers – automatisch an. Unter Einstellungen lässt sich die
 gespeicherte Anmeldung wieder löschen. Ist bei ChurchTools die Zwei-Faktor-Anmeldung aktiv, geht das automatische
 Anmelden nur mit einem gespeicherten Login-Token.
+
+## Einstellungen sichern und wiederherstellen
+
+Unter **Einstellungen → Sicherung & Wiederherstellung** sicherst du alle Einstellungen in einer einzigen Datei –
+z. B. vor einer Neuinstallation, für einen neuen Rechner oder einfach für den Notfall.
+
+**Sichern:** Auf **Einstellungen exportieren** klicken. Der Browser lädt eine Datei
+`SongBridge-Einstellungen-JJJJ-MM-TT.json` herunter (meist in den Ordner „Downloads“). Leg sie an einen sicheren
+Ort, z. B. auf einen USB-Stick oder in einen Cloud-Ordner.
+
+- **Enthalten:** Formatierung (auch die Titelfolie), Playlist & Makro-Regeln, ProPresenter-Ordner,
+  ChurchTools-Adresse und Benutzer, Auto-Update, Duplikat-Zuordnungen.
+- **Nicht enthalten:** Passwörter, Login-Tokens, Lieder. Nach dem Import meldest du dich bei ChurchTools neu an.
+  Die Lieder liegen im Ordner `songs/` – den bei Bedarf einfach mitkopieren (oder in ChurchTools den
+  Lieder-Import neu laufen lassen).
+
+**Wiederherstellen aus einer Datei:** Auf **Einstellungen importieren …** klicken und die Datei auswählen.
+SongBridge prüft sie zuerst und zeigt im Fenster „Einstellungen importieren?“, was sich ändern würde – je Bereich
+„ändert sich“, „gleich“ oder „nicht in Datei“. Mit den Häkchen wählst du, welche Bereiche übernommen werden.
+Bis du auf **Importieren** klickst, wird nichts verändert; **Abbrechen** lässt alles, wie es ist. Ist die Datei
+kaputt oder keine Einstellungsdatei, erscheint eine Fehlermeldung und es wird ebenfalls nichts verändert.
+
+**Automatische Sicherungen:** Vor jedem Import (und vor jedem Wiederherstellen) legt SongBridge den bisherigen
+Stand automatisch im Datenordner unter `backup/einstellungen/` ab. Die Liste dazu findest du in der Karte unter
+**Letzte Sicherungen**. Bei einer Sicherung auf **Wiederherstellen** klicken, dann noch einmal auf
+„Wirklich wiederherstellen? Nochmal klicken“ – es öffnet sich dasselbe Vorschau-Fenster
+(„Sicherung wiederherstellen?“). So kannst du einen Import jederzeit rückgängig machen. Die letzten 30 Sicherungen
+werden aufbewahrt.
+
+**Umzug auf einen neuen Rechner:** Die Ordner von ProPresenter (Bibliothek, Stille-Bilder, Makro-Datei) heißen auf
+dem neuen Rechner oft anders. Gibt es einen Pfad aus der Datei dort nicht, zeigt SongBridge den Hinweis „… gibt es auf
+diesem Rechner nicht – SongBridge sucht automatisch“. Mit **Pfad leeren** lässt du SongBridge den Ordner selbst
+suchen, mit **Zu ProPresenter ▸** springst du zum Feld und trägst den richtigen Ordner ein. Betroffene Felder sind
+mit „fehlt“ markiert.
 
 ## Lieder ohne ChurchTools hinzufügen
 
@@ -147,6 +182,14 @@ Unter **ProPresenter → Export & Formatierung** gibt es neben Schrift, Größe 
 Stärke, Farbe), **Schatten** (Farbe, Unschärfe, Abstand, Deckkraft) und **Abstände** (Zeichen- und Zeilenabstand).
 Die Vorschau zeigt das sofort; vorhandene Präsentationen ändern sich erst nach erneutem Export (der Abgleich vergleicht nur den Text, nicht die Formatierung).
 
+**Titelfolie:** Mit dem Häkchen **Titelfolie vor dem Liedtext** bekommt jedes Lied vorn eine Folie mit dem Titel.
+Im Abschnitt **Titelfolie** stellst du dafür eine eigene **Schriftart**, **Farbe** sowie **Fett**, **Kursiv** und
+**Großbuchstaben** ein. Bei Fett, Kursiv und Großbuchstaben gibt es jeweils drei Knöpfe: **Liedtext** (übernimmt die
+Einstellung des Liedtexts), **An** und **Aus**. Schriftart „Wie Liedtext“ und das Häkchen „wie Liedtext“ bei der
+Farbe bedeuten dasselbe: Die Titelfolie sieht aus wie der Liedtext und ändert sich mit, wenn du den Liedtext umstellst.
+Ein Punkt neben einem Feld zeigt, dass dort etwas Eigenes eingestellt ist. **Titelfolie wieder wie Liedtext** setzt
+alle Felder auf einmal zurück. Ohne das Häkchen „Titelfolie vor dem Liedtext“ sind die Felder gesperrt.
+
 ## PowerPoint-Dateien im Ablaufplan
 
 Präsentationen (.pptx/.ppt), die in ChurchTools am Termin hängen, werden für die Playlist in Bilder
@@ -181,3 +224,72 @@ Unter macOS bleibt das Häkchen aus – dort reicht der Verweis auf die Biblioth
 Fragt ProPresenter unter Windows nach einer **Ersatzschrift**, sind die Lieder in einer Schrift formatiert, die es
 unter Windows nicht gibt (z. B. Helvetica). Wähle unter **ProPresenter → Export & Formatierung** eine Schrift mit
 dem Zusatz „(auch Windows)“, z. B. Arial, exportiere die Lieder neu und ersetze sie in der ProPresenter-Bibliothek.
+
+## Claude einbinden
+
+SongBridge kann mit **Claude** (dem KI-Assistenten von Anthropic) zusammenarbeiten. Dann sagst du Claude z. B.
+„Mach die Titelfolie fett“, und Claude stellt das in SongBridge ein. Technisch heißt das „MCP-Server“; daher der Name
+der Karte **Claude (MCP)** unter **Einstellungen**.
+
+**Was Claude kann:**
+
+- Einstellungen lesen und ändern – Formatierung (Liedtext und Titelfolie), Folienumbruch, Playlist- und Makro-Regeln
+  usw.
+- Lieder in der Liederdatenbank suchen und anzeigen und eine Vorschau mit den aktuellen Einstellungen erzeugen.
+- Die Einstellungsdatei exportieren (sie landet im Ordner „Downloads“) und eine Einstellungsdatei importieren –
+  vor dem Import zeigt Claude, was sich ändert, und fragt nach.
+
+**Was Claude nicht kann:** nichts löschen, nichts in die ProPresenter-Bibliothek schreiben, ProPresenter nicht live
+steuern. Passwörter und Login-Tokens sieht Claude nie, und ChurchTools-Adresse und Benutzer kann Claude nur lesen.
+
+### Einrichten
+
+Claude muss **auf demselben Rechner** laufen wie SongBridge: das Programm **Claude Desktop** oder **Claude Code**.
+Claude im Browser (claude.ai) und Claude-Projekte in der Cloud können SongBridge nicht erreichen.
+
+1. In SongBridge **Einstellungen → Claude (MCP)** öffnen und **Einrichten (Claude Desktop / Claude Code)** aufklappen.
+2. **Claude Desktop:** In Claude *Einstellungen → Entwickler → Konfiguration bearbeiten*. Es öffnet sich die Datei
+   `claude_desktop_config.json` (die Karte zeigt, wo sie liegt). Den Eintrag aus der Karte mit **Kopieren** übernehmen
+   und in die Datei einfügen. Steht in der Datei schon etwas, nur den Teil `"songbridge": { … }` in `"mcpServers"`
+   ergänzen. Datei speichern und Claude **ganz beenden und neu starten**. Im Chat erscheint dann „songbridge“ in der
+   Werkzeugliste.
+3. **Claude Code:** den Befehl aus der Karte (er beginnt mit `claude mcp add songbridge`) kopieren und im Terminal
+   ausführen.
+
+Der Eintrag enthält den Pfad zur SongBridge-Programmdatei. Verschiebst du die Datei in einen anderen Ordner, den
+Eintrag in Claude neu aus der Karte kopieren.
+
+Sobald Claude SongBridge benutzt hat, steht in der Karte „Status: bereit – zuletzt verwendet …“.
+
+### Beispiele
+
+- „Mach die Titelfolie fett.“
+- „Der Titel soll in Großbuchstaben und gelb sein, der Liedtext bleibt, wie er ist.“
+- „Zeig mir, wie *Großer Gott, wir loben dich* mit den aktuellen Einstellungen aussieht.“
+- „Höchstens drei Zeilen pro Folie.“
+- „Sichere meine Einstellungen.“
+- „Mach die letzte Änderung rückgängig.“
+
+Ist eine Bitte unklar (z. B. „größer“ – Titel oder Liedtext?), fragt Claude nach. Wie bei Änderungen in der
+Oberfläche gilt: Vorhandene Präsentationen in ProPresenter ändern sich erst, wenn du sie neu exportierst.
+
+### Rückgängig machen
+
+Jede Änderung durch Claude steht in der Karte **Claude (MCP)** unter **Letzte Änderungen** – mit Uhrzeit und
+„vorher → nachher“. Mit **Rückgängig** stellst du den alten Wert wieder her. Hast du denselben Wert inzwischen selbst
+geändert, fragt SongBridge nach („Seitdem erneut geändert – trotzdem? Nochmal klicken“). Du kannst Claude auch einfach
+bitten, die Änderung rückgängig zu machen. Hat Claude gerade etwas geändert, während du dieselbe Seite offen hast,
+zeigt SongBridge einen Hinweis statt deine Eingabe still zu überschreiben.
+
+### Wenn es nicht klappt
+
+- **SongBridge läuft nicht:** Claude startet SongBridge nicht selbst, sondern meldet „SongBridge ist nicht gestartet.
+  Bitte SongBridge öffnen und es dann erneut versuchen.“ Also SongBridge wie gewohnt öffnen und Claude die Bitte noch
+  einmal schicken.
+- **Nach einem Update** meldet Claude evtl. „SongBridge wurde aktualisiert – bitte Claude neu starten.“ Dann Claude
+  ganz beenden und neu öffnen. **macOS:** Nach einem Update die neue SongBridge-Datei zuerst selbst einmal öffnen
+  (beim ersten Mal wieder mit Rechtsklick → Öffnen); sonst kann macOS die Datei blockieren, wenn Claude sie startet.
+  Danach Claude neu starten.
+- **Windows:** Beim Start von Claude kann kurz ein schwarzes Konsolenfenster von SongBridge aufgehen. Das ist die
+  Verbindung zu Claude – das Fenster einfach offen bzw. im Hintergrund lassen. Die normale SongBridge-Oberfläche
+  musst du trotzdem selbst starten.

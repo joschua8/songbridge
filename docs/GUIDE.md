@@ -41,6 +41,7 @@ If a folder **Liedbruecke** or **Liederverwaltung** from an earlier version exis
 - `songs/` – the song database (.sng files)
 - `app_settings.json`, `playlist_settings.json`, `export_settings.json` – settings
 - `backup/` – backups of overwritten ProPresenter files and replaced songs
+  (`backup/einstellungen/` holds the automatic backups of your settings)
 
 To move to another computer, simply copy this folder.
 A different location can be set with the environment variable `SONGBRIDGE_DATA`.
@@ -52,6 +53,38 @@ With the checkbox **"Passwort speichern"** (save password) at login, SongBridge 
 the computer's keychain (macOS Keychain or Windows Credential Manager) and logs in automatically on every start –
 even after rebooting the computer. The saved login can be deleted again under Settings. If two-factor
 authentication is enabled in ChurchTools, automatic login only works with a saved login token.
+
+## Backing up and restoring settings
+
+Under **Einstellungen → Sicherung & Wiederherstellung** (Settings → Backup & restore) you can save all settings in a
+single file – e.g. before reinstalling, for a new computer, or just in case.
+
+**Back up:** click **Einstellungen exportieren** (export settings). Your browser downloads a file
+`SongBridge-Einstellungen-YYYY-MM-DD.json` (usually into "Downloads"). Keep it somewhere safe, e.g. on a USB stick or
+in a cloud folder.
+
+- **Included:** formatting (including the title slide), playlist & macro rules, ProPresenter folders, ChurchTools
+  address and user name, auto-update, duplicate assignments.
+- **Not included:** passwords, login tokens, songs. After importing, log in to ChurchTools again. Songs are in the
+  `songs/` folder – copy it along if needed (or simply run the song import from ChurchTools again).
+
+**Restore from a file:** click **Einstellungen importieren …** (import settings) and pick the file. SongBridge checks
+it first and shows in the window "Einstellungen importieren?" what would change – per area "ändert sich" (changes),
+"gleich" (same) or "nicht in Datei" (not in file). Use the checkboxes to choose which areas to take over. Nothing is
+changed until you click **Importieren**; **Abbrechen** (cancel) leaves everything as it is. If the file is damaged or
+is not a settings file, you get an error message and nothing is changed either.
+
+**Automatic backups:** before every import (and every restore) SongBridge automatically saves the previous state in
+the data folder under `backup/einstellungen/`. The card lists them under **Letzte Sicherungen** (recent backups).
+Click **Wiederherstellen** (restore) next to a backup, then once more on "Wirklich wiederherstellen? Nochmal klicken"
+(really restore? click again) – the same preview window opens ("Sicherung wiederherstellen?"). So an import can
+always be undone. The 30 most recent backups are kept.
+
+**Moving to a new computer:** the ProPresenter folders (library, silence images, macro file) often have different
+paths on the new computer. If a path from the file does not exist there, SongBridge shows the note "… gibt es auf
+diesem Rechner nicht – SongBridge sucht automatisch" (does not exist on this computer – SongBridge searches
+automatically). **Pfad leeren** (clear path) lets SongBridge find the folder by itself; **Zu ProPresenter ▸** takes
+you to the field so you can enter the correct folder. Affected fields are marked "fehlt" (missing).
 
 ## Adding songs without ChurchTools
 
@@ -146,6 +179,15 @@ Under **ProPresenter → Export & Formatierung** you can set, besides font, size
 **Abstände** (letter spacing, line spacing). The preview shows the result immediately; existing presentations change
 only after exporting them again ("Abgleich" compares lyrics only, not formatting).
 
+**Title slide:** with the checkbox **Titelfolie vor dem Liedtext** (title slide before the lyrics) every song starts
+with a slide showing its title. In the **Titelfolie** section you can give it its own **Schriftart** (font),
+**Farbe** (colour) as well as **Fett** (bold), **Kursiv** (italic) and **Großbuchstaben** (uppercase). Bold, italic
+and uppercase each have three buttons: **Liedtext** (same as the lyrics), **An** (on) and **Aus** (off). The font
+"Wie Liedtext" and the checkbox "wie Liedtext" next to the colour mean the same: the title slide looks like the
+lyrics and follows them when you change the lyrics' formatting. A dot next to a field shows that it has its own
+setting. **Titelfolie wieder wie Liedtext** (title slide like the lyrics again) resets all fields at once. Without
+the "Titelfolie vor dem Liedtext" checkbox the fields are locked.
+
 ## PowerPoint files in a service plan
 
 Presentations (.pptx/.ppt) attached to an event in ChurchTools are converted into images for the playlist.
@@ -180,3 +222,107 @@ On macOS the checkbox stays off – a reference to the library is enough there.
 If ProPresenter on Windows asks for a **replacement font**, the songs use a font that does not exist on Windows
 (e.g. Helvetica). Under **ProPresenter → Export & Formatierung** pick a font marked "(auch Windows)" (also on
 Windows), e.g. Arial, export the songs again and replace them in the ProPresenter library.
+
+## Connecting Claude
+
+SongBridge can work together with **Claude** (Anthropic's AI assistant). You can then tell Claude e.g.
+„Mach die Titelfolie fett“ ("make the title slide bold") and Claude changes the setting in SongBridge. Technically
+this is called an "MCP server" – hence the card **Claude (MCP)** under **Einstellungen** (Settings). You can talk to
+Claude in English or German.
+
+**What Claude can do:**
+
+- read and change settings – formatting (lyrics and title slide), slide breaks, playlist and macro rules etc.
+- search and show songs in the song database and create a preview with the current settings.
+- export the settings file (it is saved in "Downloads") and import a settings file – before importing, Claude shows
+  what would change and asks you.
+
+**What Claude cannot do:** delete anything, write into the ProPresenter library, or control ProPresenter live.
+Claude never sees passwords or login tokens, and can only read (not change) the ChurchTools address and user name.
+
+### Setting it up
+
+Claude has to run **on the same computer** as SongBridge: the **Claude Desktop** app or **Claude Code**. Claude in
+the browser (claude.ai) and Claude projects in the cloud cannot reach SongBridge.
+
+1. In SongBridge open **Einstellungen → Claude (MCP)** and expand **Einrichten (Claude Desktop / Claude Code)**
+   (set up).
+2. **Claude Desktop:** in Claude go to *Settings → Developer → Edit Config*. This opens the file
+   `claude_desktop_config.json` (the card shows where it is). Copy the entry from the card with **Kopieren** (copy) and
+   paste it into the file. If the file already contains something, only add the `"songbridge": { … }` part inside
+   `"mcpServers"`. Save the file and **quit and restart Claude completely**. "songbridge" then appears in the tool
+   list in the chat.
+3. **Claude Code:** copy the command from the card (it starts with `claude mcp add songbridge`) and run it in a
+   terminal.
+
+The entry contains the path to the SongBridge program file. If you move the file to another folder, copy the entry
+from the card into Claude again.
+
+Once Claude has used SongBridge, the card shows "Status: bereit – zuletzt verwendet …" (ready – last used …).
+
+### Examples
+
+- "Make the title slide bold." / „Mach die Titelfolie fett.“
+- "The title should be yellow and in capitals; leave the lyrics as they are."
+- "Show me how *Amazing Grace* looks with the current settings."
+- "At most three lines per slide."
+- "Back up my settings."
+- "Undo the last change."
+
+If a request is unclear (e.g. "bigger" – title or lyrics?), Claude asks. As with changes in the user interface,
+existing presentations in ProPresenter only change once you export them again.
+
+### Undoing a change
+
+Every change made by Claude is listed in the **Claude (MCP)** card under **Letzte Änderungen** (recent changes) – with
+the time and "before → after". **Rückgängig** (undo) restores the old value. If you have changed the same value
+yourself in the meantime, SongBridge asks first ("Seitdem erneut geändert – trotzdem? Nochmal klicken" – changed
+again since – undo anyway? click again). You can also simply ask Claude to undo the change. If Claude changes
+something while you have the same page open, SongBridge shows a note instead of silently overwriting your input.
+
+### If it does not work
+
+- **SongBridge is not running:** Claude does not start SongBridge by itself but replies "SongBridge ist nicht
+  gestartet. Bitte SongBridge öffnen und es dann erneut versuchen." (SongBridge is not running – please open it and
+  try again). Open SongBridge as usual and send your request to Claude again.
+- **After an update** Claude may say "SongBridge wurde aktualisiert – bitte Claude neu starten." (SongBridge was
+  updated – please restart Claude). Quit Claude completely and open it again. **macOS:** after an update, open the
+  new SongBridge file yourself once first (the first time again with right-click → Open); otherwise macOS may block
+  the file when Claude starts it. Then restart Claude.
+- **Windows:** when Claude starts, a black console window of SongBridge may open. That is the connection to Claude –
+  leave it open or in the background. You still have to start the normal SongBridge user interface yourself.
+
+## For developers
+
+You need Python 3.12 and the developer tools:
+
+```sh
+pip install -r requirements-dev.txt
+```
+
+Run these from the repository root; all three must pass:
+
+```sh
+ruff check .            # lint
+mypy                    # type check
+python -m pytest        # all tests
+python -m pytest -m "not slow"   # without the slower subprocess/integration tests
+```
+
+The browser end-to-end scripts in `tests/e2e/` are not collected by pytest. They need Node.js with Playwright and
+Chromium (`npm install playwright` and `npx playwright install chromium`, or a global installation via `NODE_PATH`).
+Each script starts SongBridge itself on a free port with a temporary data folder:
+
+```sh
+PYTHON=.venv/bin/python node tests/e2e/test_title_ui.mjs
+```
+
+The other scripts (`test_backup_ui.mjs`, `test_import_dialog.mjs`, `test_restore_ui.mjs`, `test_mcp_card.mjs`,
+`test_conflict_ui.mjs`) run the same way; `SCREENSHOT_DIR=<folder>` saves screenshots.
+
+The MCP server is started with `python -m songbridge --mcp` (packaged: `SongBridge --mcp`).
+
+GitHub Actions (`.github/workflows/build.yml`) runs ruff, mypy and pytest on every push; the builds for macOS and
+Windows additionally run `pytest -m "not slow"` and a smoke test. Releases are published only from `master`, and only
+if every check passed – if anything fails, nothing is built or released, so a broken version never reaches the
+automatic update.

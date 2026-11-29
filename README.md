@@ -29,7 +29,10 @@ ProPresenter presentations and turns a service plan into a ready-to-use ProPrese
 | **Macros** | Rules like "agenda item contains *Begrüßung* → macro *Licht Einlass*" add ProPresenter macros to the playlist automatically – as an action on the header or as an own slide before/after; each can be unticked before exporting. |
 | **Duplicates** | Finds presentations that exist more than once in ProPresenter (same name incl. "Song (2)"/"Song - Kopie", or same lyrics), shows a Git-style side-by-side diff against the suggested keeper (exact text, slide split, arrangement, formatting) and deletes the selected copies from the library (safety copy in a backup folder; "select identical"/"select all" included). |
 | **Text formatting** | Font, size, colour, bold/italic/uppercase, outline (stroke), shadow (colour, blur, distance, opacity), letter and line spacing – with live preview. |
+| **Title slide** | Own font, colour, bold, italic and uppercase for the title slide – or "wie Liedtext" (same as the lyrics). |
 | **Self-updating** | The app checks GitHub Releases on start-up and updates itself. |
+| **Settings backup** | Export all settings to one file and import them again with a preview of what changes; automatic backup before every import, one-click restore. No passwords, tokens or songs in the file. |
+| **Claude (MCP)** | Claude Desktop / Claude Code on the same computer can read and change settings ("make the title slide bold"), search songs and back up settings; every change is listed and can be undone. |
 
 ## Installation
 
@@ -112,6 +115,16 @@ pyinstaller --noconfirm --clean packaging/SongBridge.spec   # -> dist/SongBridge
 
 Every push to `master` is built by GitHub Actions for Windows and macOS (Apple Silicon) and published as a
 GitHub Release; the app updates itself from there.
+
+### Development
+
+```sh
+.venv/bin/pip install -r requirements-dev.txt
+ruff check . && mypy && python -m pytest     # all must pass; CI blocks the release otherwise
+```
+
+`python -m pytest -m "not slow"` skips the slower integration tests; the browser checks in `tests/e2e/` run with
+Node.js + Playwright (`node tests/e2e/test_title_ui.mjs`). Details: [`docs/GUIDE.md`](docs/GUIDE.md#for-developers).
 
 ### Project layout
 
