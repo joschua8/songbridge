@@ -830,10 +830,6 @@ def _media_files(row: dict, settings: playlist.PlaylistSettings, tmp: Path, font
                 fixed.replace(target)
             else:
                 fixed.unlink(missing_ok=True)
-        if row.get("pptMode") == "pptx" and target.suffix.lower() in playlist.PPTX_EXT:
-            # „Als PowerPoint“: Datei (mit ersetzten Schriften) unverändert mitgeben – ProPresenter importiert sie
-            # selbst als Präsentation, Animationen bleiben erhalten (playlist_entries macht daraus einen Platzhalter).
-            return [target]
         return playlist.slides_to_images(target, target.parent / "Folien")
     return [target]
 
@@ -861,29 +857,11 @@ def make_playlist():
         bundle: dict = {}
         doc = playlist.build_playlist(name, entries, root, bundle, settings.embed_songs, fix_fonts, font_log)
         body = playlist.to_proplaylist(doc, bundle)
-        filename = f"{dl.safe_filename(name)}.proPlaylist"
-        pptx = [e["pptx"] for e in entries if e.get("pptx")]
-        if pptx:
-            # PowerPoints „als PowerPoint“: ZIP mit Playlist + korrigierten .pptx (ProPresenter importiert sie selbst)
-            buf = io.BytesIO()
-            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
-                zf.writestr(filename, body)
-                taken: set[str] = set()
-                for f in pptx:
-                    arc, n = f.name, 2
-                    while arc.casefold() in taken:
-                        arc, n = f"{f.stem} ({n}){f.suffix}", n + 1
-                    taken.add(arc.casefold())
-                    zf.write(f, f"PowerPoint/{arc}")
-            body, filename = buf.getvalue(), f"{dl.safe_filename(name)}.zip"
-            notes.append(f"{len(pptx)} PowerPoint-Datei(en) liegen im ZIP unter „PowerPoint“: in ProPresenter jeweils "
-                         "auf den Platzhalter „PowerPoint hier einfügen“ in der Playlist ziehen (wird als Präsentation "
-                         "importiert, Animationen bleiben erhalten).")
     for doc_name, changes in font_log:
         for c in changes:
             notes.append(f"Schrift „{c['from']}“ ersetzt durch „{c['to']}“ ({c['count']}×) in „{doc_name}“")
     resp = send_file(io.BytesIO(body), mimetype="application/octet-stream", as_attachment=True,
-                     download_name=filename)
+                     download_name=f"{dl.safe_filename(name)}.proPlaylist")
     resp.headers["X-Playlist-Items"] = str(len(entries))
     resp.headers["X-Playlist-Notes"] = quote(json.dumps(notes, ensure_ascii=False))
     return resp

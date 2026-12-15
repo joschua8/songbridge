@@ -154,15 +154,6 @@ umgewandelt. Dafür braucht es **LibreOffice** (kostenlos, libreoffice.org) oder
 Windows – ein installiertes **Microsoft PowerPoint**. Bilder, Videos und Audio gehen ohne.
 Die Dateien stehen ganz oben in der Playlist.
 
-Jede PowerPoint (.pptx/.ppt) hat im Ablaufplan einen Umschalter **Bilder | PowerPoint**:
-
-| Modus | Ergebnis |
-|---|---|
-| **PowerPoint** (Standard) | Fehlende Schriften werden in der Datei ersetzt. Der Download ist dann ein **ZIP** mit der Playlist und dem Ordner `PowerPoint`. In der Playlist steht an ihrer Stelle „PowerPoint hier einfügen: …“ – die Datei aus dem ZIP dort in ProPresenter hineinziehen. ProPresenter (ab Version 21) importiert sie als bearbeitbare Präsentation, einfache Animationen bleiben erhalten. |
-| **Bilder** | Jede Folie wird ein Bild (wie bisher) – keine Animationen, dafür ohne Importschritt. |
-
-Die zuletzt gewählte Variante gilt als Standard für die nächsten Pläne. Keynote-Dateien gehen nur als Bilder.
-
 **PDFs** am Termin erscheinen im Ablaufplan als Zeile mit leerem Häkchen. Hakst du sie an, lädt SongBridge das PDF
 beim Export und macht aus jeder Seite eine Folie. Sollen alle PDFs automatisch umgewandelt werden, rechts
 „PDFs am Termin automatisch umwandeln“ einschalten. Nicht angehakte PDFs und andere Dateien (z. B. .docx) werden

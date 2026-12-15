@@ -317,8 +317,6 @@ input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.55); curso
 .st-row input[type=color] { width: 100%; height: 28px; padding: 0 2px; border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm); background: var(--canvas); }
 .seg { display: flex; border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); overflow: hidden; background: var(--canvas); }
 .seg button { flex: 1; border: 0; background: none; padding: 4px 0; font-size: 12px; cursor: pointer; color: var(--ink-subtle); }
-.ppt-seg { display: inline-flex; width: auto; }
-.ppt-seg button { padding: 2px 10px; }
 .seg button.on { background: var(--surface-4); color: var(--ink); }
 .toggles { display: flex; gap: 4px; }
 .toggles button { flex: 1; border: 1px solid var(--hairline-strong); background: var(--canvas); border-radius: var(--radius-sm); padding: 3px 0; cursor: pointer; color: var(--ink-subtle); }
@@ -2126,15 +2124,12 @@ function renderPlan() {
     } else if (r.type === "media") {
       const md = r.media || {};
       const what = md.source === "silence" ? `ein zufälliges von ${md.count || 0} ${md.count === 1 ? "Bild" : "Bildern"} aus dem Stille-Ordner`
-        : md.kind === "slides" ? (isPptx(r) && pptMode(r) === "pptx" ? "als PowerPoint (Schriften ersetzt) – im ZIP neben der Playlist, ProPresenter importiert sie mit Animationen" : "Präsentation → Bilder")
+        : md.kind === "slides" ? "Präsentation → Bilder"
         : md.kind === "pro" ? "ProPresenter-Präsentation (fehlende Schriften werden ersetzt)"
         : md.kind === "pdf" ? (r.include ? "PDF → eine Folie je Seite" : "PDF – zum Umwandeln anhaken (sonst nur als Hinweis am Ende)")
         : {image: "Bild", video: "Video", audio: "Audio"}[md.kind] || "Datei";
       body = `<div class="ttl"><span>${esc(r.title)}</span>${auto}</div>
         <div class="sub">${esc(what)}${md.source === "ct" ? " · aus ChurchTools" : ""}</div>
-        ${isPptx(r) ? `<div class="match"><div class="seg ppt-seg" title="Als Bilder (sicher, ohne Animationen) oder als PowerPoint-Datei (ProPresenter importiert sie selbst)">
-          <button data-ppt="${i}:images" class="${pptMode(r) === "images" ? "on" : ""}">Bilder</button>
-          <button data-ppt="${i}:pptx" class="${pptMode(r) === "pptx" ? "on" : ""}">PowerPoint</button></div></div>` : ""}
         ${r.error ? `<div class="match"><span class="badge danger">${esc(r.error)}</span>${md.source === "silence" ? ' <a href="#" class="linkbtn" data-goto="settings">Einstellungen</a>' : ""}</div>` : ""}`;
     } else if (r.type === "song") {
       const st = rowStatus(r), doc = docByRel.get(r.rel);
@@ -2190,9 +2185,6 @@ $("#plan-list").addEventListener("click", e => {
     if (!box.hidden) box.querySelector("input").focus();
   } else if (t.dataset.alt !== undefined) {
     const r = rows[+t.dataset.alt]; r.rel = t.dataset.rel; r.manual = true; renderPlan();
-  } else if (t.dataset.ppt !== undefined) {
-    const [i, mode] = t.dataset.ppt.split(":");
-    rows[+i].pptMode = mode; store.set("pptMode", mode); renderPlan();   // Wahl als Standard für die nächsten Pläne merken
   } else if (t.dataset.none !== undefined) {
     const r = rows[+t.dataset.none]; r.rel = ""; r.manual = true; renderPlan();
   }
@@ -2343,9 +2335,6 @@ $("#s-silence-save").onclick = async () => {
 $("#s-silence").onkeydown = e => { if (e.key === "Enter") $("#s-silence-save").click(); };
 $("#s-libpick").onchange = e => { if (e.target.value) { $("#s-songlib").value = e.target.value; $("#s-songlib-save").click(); } };
 
-// PowerPoint vom Termin: als Bilder oder als Datei (Schriften ersetzt, ProPresenter importiert sie mit Animationen)
-const isPptx = r => r.type === "media" && r.media && r.media.kind === "slides" && /\.pptx?$/i.test(r.media.name || r.title || "");
-const pptMode = r => r.pptMode || store.get("pptMode") || "pptx";
 $("#pl-start").onclick = async () => {
   if (!plan) return;
   const btn = $("#pl-start");
@@ -2356,7 +2345,7 @@ $("#pl-start").onclick = async () => {
     const res = await fetch("/api/playlist", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({name: $("#pl-name").value, settings: plSettings,
         items: plan.rows.map(r => ({type: r.type, title: r.title, include: r.include, rel: r.type === "song" ? r.rel : "", media: r.media || null, auto: r.auto || "",
-          macros: r.macros || [], macro: r.macro || null, tech_note: r.tech_note || "", pptMode: isPptx(r) ? pptMode(r) : ""}))})});
+          macros: r.macros || [], macro: r.macro || null, tech_note: r.tech_note || ""}))})});
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
     const blob = await res.blob();
     const a = document.createElement("a");
