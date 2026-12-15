@@ -34,7 +34,7 @@ import requests
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 from songbridge import churchtools as dl
-from songbridge import credentials, paths, updater
+from songbridge import credentials, fonts, paths, tools, updater
 from songbridge.propresenter import export as pro_export
 from songbridge.propresenter import playlist
 from songbridge.propresenter import sync as pp_sync
@@ -74,6 +74,7 @@ def load_aliases() -> dict[str, str]:
         return {}   # beim Hochladen/Erfassen ersetzte Lieder
 
 app = Flask(__name__, static_folder=None)
+app.register_blueprint(tools.bp)  # Werkzeuge: PDF/PowerPoint -> Bilder, Video-Download
 
 
 # ----------------------------------------------------------------------- Hilfen
@@ -782,11 +783,13 @@ def put_playlist_settings():
     return playlist_library()
 
 
-def _media_files(row: dict, settings: playlist.PlaylistSettings, tmp: Path) -> list[Path]:
+def _media_files(row: dict, settings: playlist.PlaylistSettings, tmp: Path, font_log: list | None = None) -> list[Path]:
     """Dateien einer Medien-Zeile: Stille-Bilder aus dem Ordner bzw. Datei vom Termin (aus ChurchTools geladen).
 
-    PowerPoint/Keynote wird in eine Folge von JPEGs umgewandelt (playlist.slides_to_images).
+    PowerPoint/Keynote wird in eine Folge von JPEGs umgewandelt (playlist.slides_to_images);
+    bei .pptx vorher mit ersetzten Schriften (Ersetzungen -> font_log). .pro wird unverändert geladen.
     """
+    font_log = [] if font_log is None else font_log
     media = row.get("media") or {}
     if media.get("source") == "silence":
         files = playlist.silence_images(settings)
@@ -815,6 +818,18 @@ def _media_files(row: dict, settings: playlist.PlaylistSettings, tmp: Path) -> l
     except (dl.ChurchToolsError, requests.RequestException) as exc:
         raise RuntimeError(f"Download fehlgeschlagen ({exc})") from exc
     if kind == "slides":
+        if target.suffix.lower() == ".pptx" and fonts.load_settings()["auto_replace"]:
+            # Fehlende Schriften vor dem Umwandeln ersetzen, damit LibreOffice/PowerPoint die Ersatzschrift rendert
+            fixed = target.with_name(target.stem + ".fonts.pptx")
+            try:
+                changes = fonts.fix_pptx(target, fixed)
+            except (OSError, zipfile.BadZipFile):
+                changes = []
+            if changes:
+                font_log.append((target.stem, changes))
+                fixed.replace(target)
+            else:
+                fixed.unlink(missing_ok=True)
         return playlist.slides_to_images(target, target.parent / "Folien")
     return [target]
 
@@ -832,18 +847,134 @@ def make_playlist():
         # Ordner nur aus den gespeicherten Einstellungen, nicht aus dem Request
         settings = playlist.PlaylistSettings.from_dict({**settings.to_dict(), **data["settings"],
                                                         "silence_dir": settings.silence_dir})
+    fix_fonts = fonts.load_settings()["auto_replace"]
+    font_log: list = []   # [(Datei, [{from, to, reason, count}])]
     with tempfile.TemporaryDirectory(prefix="ablaufplan-") as tmp:
         entries, notes = playlist.playlist_entries(rows, settings, {d.rel: d for d in docs},
-                                                   lambda row: _media_files(row, settings, Path(tmp)))
+                                                   lambda row: _media_files(row, settings, Path(tmp), font_log))
         if not entries:
             return error("Keine Einträge ausgewählt.")
         bundle: dict = {}
-        doc = playlist.build_playlist(name, entries, root, bundle, settings.embed_songs)
+        doc = playlist.build_playlist(name, entries, root, bundle, settings.embed_songs, fix_fonts, font_log)
         body = playlist.to_proplaylist(doc, bundle)
+    for doc_name, changes in font_log:
+        for c in changes:
+            notes.append(f"Schrift „{c['from']}“ ersetzt durch „{c['to']}“ ({c['count']}×) in „{doc_name}“")
     resp = send_file(io.BytesIO(body), mimetype="application/octet-stream", as_attachment=True,
                      download_name=f"{dl.safe_filename(name)}.proPlaylist")
     resp.headers["X-Playlist-Items"] = str(len(entries))
     resp.headers["X-Playlist-Notes"] = quote(json.dumps(notes, ensure_ascii=False))
+    return resp
+
+
+# ------------------------------------------------------------------------ Schriften
+
+
+def _fonts_json() -> dict:
+    fams = fonts.installed_families()
+    return {"installedCount": len(fams), "installed": fams, "settings": fonts.load_settings()}
+
+
+@app.get("/api/fonts")
+def fonts_info():
+    """Installierte Schriften + Einstellungen (automatisch ersetzen, eigene Zuordnungen)."""
+    return jsonify(_fonts_json())
+
+
+@app.put("/api/fonts/settings")
+def fonts_settings():
+    """body: {auto_replace?: bool, overrides?: {fehlende Schrift: Ersatz}}"""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error("Ungültige Anfrage.")
+    cur = fonts.load_settings()
+    if "auto_replace" in data:
+        if not isinstance(data["auto_replace"], bool):
+            return error("„auto_replace“ muss wahr oder falsch sein.")
+        cur["auto_replace"] = data["auto_replace"]
+    if "overrides" in data:
+        if not isinstance(data["overrides"], dict) or not all(
+                isinstance(k, str) and isinstance(v, str) for k, v in data["overrides"].items()):
+            return error("„overrides“ muss eine Zuordnung von Schriftnamen sein.")
+        cur["overrides"] = data["overrides"]
+    fonts.save_settings(cur)
+    return jsonify(_fonts_json())
+
+
+@app.post("/api/fonts/scan")
+def fonts_scan():
+    """Verwendete Schriften in den Präsentationen der ProPresenter-Bibliothek (fehlende zuerst)."""
+    _, root, docs = _library()
+    return jsonify({"fonts": fonts.scan_library(root) if root else [], "files": len(docs)})
+
+
+@app.post("/api/fonts/fix")
+def fonts_fix():
+    """Fehlende Schriften in den Bibliotheksdateien ersetzen (Originale vorher nach BACKUP_DIR/schriften/<Zeit>/).
+    body: {fonts: [Name, …] | null} – nur diese fehlenden Schriften (null = alle)."""
+    data = request.get_json(silent=True) or {}
+    names = data.get("fonts")
+    if names is not None and (not isinstance(names, list) or not all(isinstance(n, str) for n in names)):
+        return error("„fonts“ muss eine Liste von Schriftnamen oder null sein.")
+    _, root, _docs = _library()
+    if not root:
+        return error("Kein ProPresenter-Ordner gefunden.")
+    root_real = root.resolve()
+    mapping = fonts.load_settings()["overrides"]
+    wanted = {fonts.norm_family(n) for n in names} if names is not None else None
+    stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
+    backup = BACKUP_DIR / "schriften" / stamp
+    changed, summary = 0, {}
+    for path in fonts.library_files_with(root, names):
+        try:
+            real = path.resolve()
+            real.relative_to(root_real)   # nie außerhalb des Arbeitsordners schreiben
+            raw = path.read_bytes()
+        except (OSError, ValueError):
+            continue
+        new, changes = fonts.fix_pro_bytes(raw, mapping, wanted)
+        if not changes:
+            continue
+        dest = backup / real.relative_to(root_real)
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(real, dest)
+            real.write_bytes(new)
+        except OSError as exc:
+            return error(f"„{path.name}“ konnte nicht geschrieben werden: {exc}", 500)
+        changed += 1
+        for c in changes:
+            agg = summary.setdefault(c["from"], {**c, "count": 0})
+            agg["count"] += c["count"]
+    return jsonify({"changed": changed, "replacements": list(summary.values()),
+                    "backup": str(backup) if changed else ""})
+
+
+@app.post("/api/fonts/convert")
+def fonts_convert():
+    """Einzelne .pro/.pptx hochladen -> Datei mit ersetzten Schriften (Download, gleicher Name).
+    Header X-Font-Replacements: URL-codierte JSON-Liste [{from, to, reason, count}]."""
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        return error("Keine Datei hochgeladen.")
+    name = Path(f.filename).name
+    ext = Path(name).suffix.lower()
+    if ext not in (".pro", ".pptx"):
+        return error("Nur .pro- und .pptx-Dateien werden unterstützt.")
+    mapping = fonts.load_settings()["overrides"]
+    if ext == ".pro":
+        body, changes = fonts.fix_pro_bytes(f.read(), mapping)
+    else:
+        with tempfile.TemporaryDirectory(prefix="schriften-") as tmp:
+            src, dst = Path(tmp) / "in.pptx", Path(tmp) / "out.pptx"
+            f.save(src)
+            try:
+                changes = fonts.fix_pptx(src, dst, mapping)
+            except (OSError, zipfile.BadZipFile):
+                return error("Die PowerPoint-Datei ist beschädigt oder kein .pptx.")
+            body = dst.read_bytes()
+    resp = send_file(io.BytesIO(body), mimetype="application/octet-stream", as_attachment=True, download_name=name)
+    resp.headers["X-Font-Replacements"] = quote(json.dumps(changes, ensure_ascii=False))
     return resp
 
 

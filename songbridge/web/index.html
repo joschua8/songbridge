@@ -6,149 +6,325 @@
 <title>SongBridge</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
 <style>
+/* ==========================================================================
+   SongBridge – Design-System "Linear" (nur dunkel, keine Schatten, keine Verläufe)
+   Aufbau: 1 Tokens · 2 Basis · 3 Layout/Seitenleiste · 4 Seitenkopf · 5 Bausteine
+           6 Bibliothek · 7 Neues Lied · 8 Ablaufplan · 9 Export/Vorschau · 10 Abgleich
+           11 Werkzeuge · 12 Einstellungen · 13 Responsiv
+   ========================================================================== */
+
+/* 1 · Tokens (docs/design/tokens.css) */
+:root, [data-theme="dark"] {
+  --primary: #5e6ad2; --on-primary: #ffffff; --primary-hover: #828fff; --primary-focus: #5e69d1;
+  --ink: #f7f8f8; --ink-muted: #d0d6e0; --ink-subtle: #8a8f98; --ink-tertiary: #62666d;
+  --canvas: #010102; --surface-1: #0f1011; --surface-2: #141516; --surface-3: #18191a; --surface-4: #191a1b;
+  --hairline: #23252a; --hairline-strong: #34343a; --hairline-tertiary: #3e3e44;
+  --semantic-success: #27a644; --brand-secure: #7a7fad;
+  --focus-ring: 0 0 0 2px rgba(94, 105, 209, 0.5);
+}
 :root {
-  --bg: #f6f5f2; --panel: #ffffff; --text: #1f1d1a; --muted: #6d6860; --line: #e3dfd8;
-  --accent: #2f5d8a; --accent-text: #ffffff; --accent-soft: #e5edf5;
-  --warn: #8a5a00; --warn-soft: #fbf0d9; --danger: #a2352b; --danger-soft: #f8e3e0;
-  --ok: #2d6a3e; --ok-soft: #e1f0e5; --code: #f1efea;
+  --space-xxs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 32px; --space-xxl: 48px;
+  --radius-xs: 4px; --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px; --radius-xl: 16px; --radius-pill: 9999px;
+  --font-display: "Linear Display", "SF Pro Display", Inter, -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-text: "Linear Text", "SF Pro Text", Inter, -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Linear Mono", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Statusfarben: das Design-System kennt nur "success"; warn/danger im gleichen Geist (gedämpft, immer mit Text) */
+  --ok: #5fbf7a;     --ok-bg: rgba(39, 166, 68, .10);    --ok-line: rgba(39, 166, 68, .32);
+  --warn: #d6a54a;   --warn-bg: rgba(214, 165, 74, .09); --warn-line: rgba(214, 165, 74, .28);
+  --danger: #e5675b; --danger-bg: rgba(229, 103, 91, .09); --danger-line: rgba(229, 103, 91, .30);
+  --hl: rgba(255, 255, 255, .04);
+
+  /* Kurznamen, die das Skript in Inline-Styles benutzt */
+  --line: var(--hairline); --muted: var(--ink-subtle); --text: var(--ink); --panel: var(--surface-1);
+  --bg: var(--canvas); --code: var(--surface-2);
+  --sidebar-w: 220px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #171716; --panel: #212120; --text: #ecebe8; --muted: #a29e96; --line: #34332f;
-    --accent: #7fb0e0; --accent-text: #10161c; --accent-soft: #233140;
-    --warn: #e7b75d; --warn-soft: #3a2f19; --danger: #ef8b80; --danger-soft: #3d2320;
-    --ok: #86c79a; --ok-soft: #1f3324; --code: #1b1b1a;
-  }
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+
+/* 2 · Basis */
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--hairline-strong) transparent; }
+html, body { margin: 0; height: 100%; color-scheme: dark; }
+body { background: var(--canvas); color: var(--ink); font: 14px/1.5 var(--font-text); -webkit-font-smoothing: antialiased; }
 button, input, textarea, select { font: inherit; color: inherit; }
-a { color: var(--accent); }
-header { display: flex; align-items: center; gap: 28px; padding: 0 24px; height: 60px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-.brand { flex: none; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
-.brand .logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), #6d4fa3); color: #fff; display: grid; place-items: center; font-size: 17px; }
-header h1 { font-size: 16px; margin: 0; letter-spacing: -.01em; }
-nav.main { display: flex; gap: 4px; min-width: 0; }
-nav.main button { background: none; border: 0; border-radius: 8px; padding: 7px 14px; cursor: pointer; color: var(--muted); display: flex; align-items: center; gap: 7px; font-weight: 500; }
-nav.main button:hover { background: var(--bg); color: var(--text); }
-nav.main button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-nav.main svg { width: 16px; height: 16px; flex: none; }
-.ct-pill { margin-left: auto; display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 20px; padding: 4px 12px; background: none; cursor: pointer; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
-.ct-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
-.ct-pill.on i { background: #3aa65b; box-shadow: 0 0 0 3px var(--ok-soft); }
-.subbar { display: flex; align-items: center; gap: 16px; padding: 12px 24px 0; max-width: 1320px; margin: 0 auto; }
-.subbar[hidden] { display: none; }
-.subnav { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
-.subnav button { border: 0; background: none; padding: 6px 16px; border-radius: 7px; cursor: pointer; color: var(--muted); font-size: 14px; }
-.subnav button.active { background: var(--accent); color: var(--accent-text); font-weight: 600; }
-main { padding: 14px 24px 24px; max-width: 1320px; margin: 0 auto; --chrome: 150px; }
-.tab[hidden] { display: none !important; }
-.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
-.page-head h2 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
-.page-head p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+a { color: var(--primary-hover); text-underline-offset: 2px; }
+a:hover { text-decoration: none; }
+h3 { margin: 0 0 12px; font: 600 15px/1.3 var(--font-display); letter-spacing: -0.2px; }
+code { font-family: var(--font-mono); font-size: 12px; background: var(--surface-3); padding: 1px 5px; border-radius: var(--radius-xs); color: var(--ink-muted); }
+.muted { color: var(--ink-subtle); }
+.eyebrow, legend { font: 500 13px/1.3 var(--font-text); letter-spacing: .4px; color: var(--ink-subtle); }
+mark { background: var(--warn-bg); color: var(--warn); border-radius: 2px; }
+input[type=checkbox], input[type=radio] { accent-color: var(--primary); }
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+input:focus-visible, textarea:focus-visible, select:focus-visible { box-shadow: var(--focus-ring); border-color: var(--primary-focus); }
 
-.btn { border: 1px solid var(--line); background: var(--panel); padding: 7px 14px; border-radius: 8px; cursor: pointer; font-weight: 500; transition: border-color .15s, background .15s; }
-a.btn { color: inherit; text-decoration: none; display: inline-block; }
-.btn:hover { border-color: var(--muted); }
-.btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-.btn.primary:hover { filter: brightness(1.08); }
-.btn.danger { color: var(--danger); }
-.btn.danger.armed { background: var(--danger); color: #fff; border-color: var(--danger); }
-.btn:disabled { opacity: .5; cursor: default; }
-.btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-
-input[type=text], input[type=password], input[type=search], input[type=url], textarea {
-  width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel);
-}
-input:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
-label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
-.field { margin-bottom: 14px; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.03); }
-.notice { padding: 10px 12px; border-radius: 6px; font-size: 14px; margin-bottom: 12px; }
-.notice.warn { background: var(--warn-soft); color: var(--warn); }
-.notice.error { background: var(--danger-soft); color: var(--danger); }
-.notice.ok { background: var(--ok-soft); color: var(--ok); }
-.update-bar { max-width: 1320px; margin: 10px auto 0; padding: 0 24px; }
+/* 3 · Layout: Seitenleiste + Inhalt */
+.app { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); height: 100vh; }
+.sidebar { background: var(--surface-1); border-right: 1px solid var(--hairline); display: flex; flex-direction: column; padding: 16px 10px 12px; overflow-y: auto; min-height: 0; }
+.brand { padding: 2px 10px 18px; font: 600 17px/1 var(--font-display); letter-spacing: -0.4px; color: var(--ink); white-space: nowrap; }
+.nav-group { margin-bottom: 14px; }
+.nav-group > .eyebrow { display: block; padding: 0 10px 4px; font-size: 12px; color: var(--ink-tertiary); }
+.nav-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--radius-md);
+  background: none; color: var(--ink-muted); font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; white-space: nowrap; }
+.nav-item svg { width: 16px; height: 16px; flex: none; color: var(--ink-subtle); }
+.nav-item:hover { background: var(--surface-2); color: var(--ink); }
+.nav-item.active { background: var(--surface-2); color: var(--ink); }
+.nav-item.active svg { color: var(--ink); }
+.nav-item.active::before { content: ""; position: absolute; left: -10px; top: 6px; bottom: 6px; width: 2px; border-radius: 0 2px 2px 0; background: var(--primary); }
+.nav-item .count { margin-left: auto; font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: var(--radius-pill); background: var(--surface-4); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.nav-item .count[hidden] { display: none; }
+.side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--hairline); display: grid; gap: 4px; }
+.ct-pill { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: var(--radius-md); background: none; cursor: pointer;
+  color: var(--ink-subtle); font-size: 12px; text-align: left; min-width: 0; }
+.ct-pill:hover { background: var(--surface-2); color: var(--ink-muted); }
+.ct-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-tertiary); flex: none; margin: 0 4px; }
+.ct-pill.on i { background: var(--semantic-success); }
+.ct-pill span { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.ct-pill b { font-weight: 500; color: var(--ink-muted); }
+.ct-pill em { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.content { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; }
+main { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 24px 32px 32px; display: flex; flex-direction: column; }
+main > * { flex: none; }
+[hidden] { display: none !important; }
+.tab.fill { display: flex; flex-direction: column; flex: 1 0 520px; min-height: 0; }
+.update-bar { padding: 12px 32px 0; }
+.update-bar[hidden] { display: none; }
 .update-bar .notice { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0; }
 .update-bar .notice span { flex: 1; min-width: 200px; }
-.muted { color: var(--muted); }
-.badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--code); color: var(--muted); vertical-align: middle; white-space: nowrap; }
-.badge.manual { background: var(--accent-soft); color: var(--accent); }
-.badge.missing { background: var(--warn-soft); color: var(--warn); }
-.badge.covered { background: var(--ok-soft); color: var(--ok); }
 
-/* Lieder */
-.library { display: grid; grid-template-columns: 360px 1fr; gap: 16px; height: calc(100vh - var(--chrome)); }
-.list-pane { display: flex; flex-direction: column; overflow: hidden; }
-.list-head { padding: 12px; border-bottom: 1px solid var(--line); }
-.filters { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
-.chip { border: 1px solid var(--line); background: none; border-radius: 14px; padding: 2px 10px; font-size: 13px; cursor: pointer; color: var(--muted); }
-.chip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+/* 4 · Seitenkopf */
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.page-head > div:first-child { min-width: 0; }
+.page-head h1 { margin: 0; font: 600 24px/1.2 var(--font-display); letter-spacing: -0.5px; }
+.page-head h2 { margin: 0; font: 600 17px/1.3 var(--font-display); letter-spacing: -0.3px; }
+.page-head p { margin: 4px 0 0; color: var(--ink-subtle); font-size: 14px; max-width: 74ch; }
+.page-head.step { margin-bottom: 14px; }
+
+/* 5 · Bausteine */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--hairline); background: var(--surface-1); color: var(--ink);
+  padding: 8px 14px; border-radius: var(--radius-md); cursor: pointer; font-size: 14px; line-height: 1.2; font-weight: 500; text-decoration: none; white-space: nowrap;
+  transition: background .12s, border-color .12s; }
+a.btn { color: var(--ink); }
+.btn:hover { background: var(--surface-2); border-color: var(--hairline-strong); }
+.panel .btn, .card .btn { background: var(--surface-2); border-color: var(--hairline-strong); }
+.panel .btn:hover, .card .btn:hover { background: var(--surface-3); border-color: var(--hairline-tertiary); }
+.btn.primary, .panel .btn.primary { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+.btn.primary:hover, .panel .btn.primary:hover { background: var(--primary-hover); border-color: transparent; }
+.btn.primary:active { background: var(--primary-focus); }
+.btn.danger { color: var(--danger); border-color: var(--danger-line); }
+.btn.danger:hover, .panel .btn.danger:hover { background: var(--danger-bg); border-color: var(--danger); }
+.btn.danger.armed, .panel .btn.danger.armed { background: #b8443a; color: #fff; border-color: #b8443a; }
+.btn:disabled { opacity: .45; cursor: default; pointer-events: none; }
+.btn.small { padding: 5px 10px; font-size: 13px; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+/* Die Kopfzeilen-Aktion eines Schritts wird zur normalen Schaltfläche, sobald Daten da sind (ein Primärknopf je Ansicht) */
+.tab.has-data .page-head .btn.primary { background: var(--surface-2); color: var(--ink); border-color: var(--hairline-strong); }
+.tab.has-data .page-head .btn.primary:hover { background: var(--surface-3); }
+.linkbtn { border: 0; background: none; padding: 0; color: var(--primary-hover); cursor: pointer; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+
+input[type=text], input[type=password], input[type=search], input[type=url], input[type=date], input[type=number], textarea, select {
+  width: 100%; padding: 8px 12px; border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); background: var(--surface-1); color: var(--ink); font-size: 14px; line-height: 1.4; }
+.panel input[type=text], .panel input[type=password], .panel input[type=search], .panel input[type=url], .panel input[type=date], .panel input[type=number], .panel textarea, .panel select { background: var(--canvas); }
+input::placeholder, textarea::placeholder { color: var(--ink-subtle); }
+select { appearance: none; width: auto; padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%238a8f98' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 12px; }
+label { display: block; font-size: 13px; font-weight: 500; color: var(--ink-muted); margin-bottom: 6px; }
+.field { margin-bottom: 14px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 14px; color: var(--ink); font-weight: 400; }
+fieldset { border: 0; border-top: 1px solid var(--hairline); margin: 0; padding: 14px 0 4px; }
+legend { padding: 0 8px 0 0; }
+
+.panel, .card { background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--radius-lg); box-shadow: inset 0 1px 0 var(--hl); }
+.card { padding: 20px; }
+.card h3 { display: flex; align-items: center; gap: 8px; }
+.card .lead, .card p.lead { margin: -6px 0 14px; font-size: 13px; color: var(--ink-subtle); }
+.notice { padding: 10px 12px; border-radius: var(--radius-md); font-size: 13px; margin-bottom: 12px; background: var(--surface-2); border: 1px solid var(--hairline-strong); color: var(--ink-muted); }
+.notice.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); }
+.notice.error { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger); }
+.notice.ok { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok); }
+.notice ul { margin: 6px 0 0; padding-left: 18px; }
+.notice a { color: inherit; }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1.5; padding: 0 8px; border-radius: var(--radius-pill); background: var(--surface-4); color: var(--ink-muted); vertical-align: middle; white-space: nowrap; font-weight: 500; }
+.badge.manual, .badge.info { background: var(--surface-4); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline-strong); }
+.badge.missing { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn-line); }
+.badge.covered { background: var(--ok-bg); color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok-line); }
+.badge.danger { background: var(--danger-bg); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger-line); }
+.badge.pending { color: var(--ink-subtle); }
+
+/* Pillen-Reiter (ds-tabs) */
+.filters { display: flex; gap: 4px; margin-top: 10px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--hairline); background: none; border-radius: var(--radius-pill); padding: 2px 9px; font-size: 12px; font-weight: 500; cursor: pointer; color: var(--ink-subtle); }
+.chip:hover { color: var(--ink); background: var(--surface-2); }
+.chip.active { background: var(--surface-3); border-color: var(--hairline-strong); color: var(--ink); }
+.tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--hairline); border-radius: var(--radius-pill); background: var(--canvas); }
+.tabs button { padding: 6px 16px; border-radius: var(--radius-pill); background: none; color: var(--ink-subtle); font-size: 14px; font-weight: 500; line-height: 1.2; border: 0; cursor: pointer; }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { background: var(--surface-3); color: var(--ink); }
+
+.empty { color: var(--ink-subtle); text-align: center; margin-top: 15vh; }
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 48px 24px; color: var(--ink-subtle); }
+.empty-state b { color: var(--ink); font: 600 15px/1.3 var(--font-display); letter-spacing: -0.2px; }
+.empty-state p { margin: 0 0 8px; max-width: 46ch; font-size: 13px; }
+.empty-state svg { width: 28px; height: 28px; color: var(--ink-tertiary); margin-bottom: 4px; }
+
+.progress { height: 4px; background: var(--surface-4); border-radius: var(--radius-pill); overflow: hidden; margin-bottom: 12px; }
+.progress div { height: 100%; width: 0; background: var(--ink); transition: width .3s; }
+.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--hairline-strong); border-top-color: var(--ink); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+details.token summary { cursor: pointer; font-size: 13px; color: var(--ink-subtle); margin-bottom: 10px; }
+.log { background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 10px 12px; font: 12px/1.6 var(--font-mono); height: 52vh; overflow-y: auto; white-space: pre-wrap; color: var(--ink-muted); }
+.log .e { color: var(--danger); } .log .w { color: var(--warn); } .log .o { color: var(--ok); }
+
+/* Kacheln, Listen */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.stat { position: relative; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--radius-lg); padding: 12px 14px; cursor: pointer; text-align: left; font: inherit; color: inherit; box-shadow: inset 0 1px 0 var(--hl); }
+div.stat { cursor: default; }
+.stat:hover { background: var(--surface-2); }
+.stat.active { background: var(--surface-2); border-color: var(--hairline-strong); }
+.stat.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; background: var(--primary); border-radius: 0 2px 2px 0; }
+.stat b { display: block; font: 600 24px/1.15 var(--font-display); letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 12px; color: var(--ink-subtle); }
+.stat.ok b { color: var(--ok); } .stat.warn b { color: var(--warn); } .stat.danger b { color: var(--danger); }
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--hairline); }
+.toolbar input[type=search] { max-width: 320px; }
+.toolbar .spacer { flex: 1; }
+.toolbar .check, .page-head .check { margin: 0; font-size: 13px; color: var(--ink-muted); }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows > li { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: start; padding: 9px 14px; border-bottom: 1px solid var(--hairline); }
+.rows > li:last-child { border-bottom: 0; }
+.rows > li:hover { background: var(--surface-2); }
+.rows input[type=checkbox] { margin-top: 4px; }
+.rows .ttl { font-weight: 500; overflow-wrap: anywhere; }
+.rows .sub { font-size: 12px; color: var(--ink-subtle); overflow-wrap: anywhere; }
+.rows .diff { margin-top: 6px; font-size: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rows .diff div { background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 6px 8px; }
+.rows .diff b { display: block; font-size: 11px; font-weight: 500; letter-spacing: .4px; color: var(--ink-subtle); margin-bottom: 2px; }
+.rows .empty-row { display: block; color: var(--ink-subtle); padding: 32px 14px; text-align: center; }
+.scroll { max-height: calc(100vh - 400px); min-height: 240px; overflow-y: auto; }
+.actionbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 14px; border-top: 1px solid var(--hairline); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+
+/* 6 · Bibliothek / Listen links */
+.library { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; flex: 1; min-height: 0; }
+.list-pane { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+.list-head { padding: 12px; border-bottom: 1px solid var(--hairline); }
 .song-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
-.song-list li { padding: 8px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
-.song-list li:hover { background: var(--bg); }
-.song-list li.sel { background: var(--accent-soft); }
-.song-list .t { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+.song-list li { position: relative; padding: 8px 14px; border-bottom: 1px solid var(--hairline); cursor: pointer; }
+.song-list li:hover { background: var(--surface-2); }
+.song-list li.sel { background: var(--surface-2); }
+.song-list li.sel::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--primary); }
+.song-list .t { display: flex; gap: 6px; align-items: center; justify-content: space-between; font-weight: 500; }
 .song-list .t span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.song-list .a { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.song-list .hit { font-size: 12px; color: var(--muted); font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.list-foot { padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
-
-.detail-pane { overflow-y: auto; padding: 24px 28px; }
-.detail-pane h2 { margin: 0 0 4px; font-size: 24px; }
-.meta { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+.song-list .a, .song-list .hit { font-size: 12px; color: var(--ink-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-list .hit { font-style: italic; }
+.list-foot { padding: 8px 14px; border-top: 1px solid var(--hairline); font-size: 12px; color: var(--ink-subtle); }
+.detail-pane { overflow-y: auto; padding: 24px 28px; min-height: 0; }
+.detail-pane h2 { margin: 0 0 4px; font: 600 22px/1.25 var(--font-display); letter-spacing: -0.4px; }
+.meta { color: var(--ink-subtle); font-size: 13px; margin-bottom: 16px; }
 .meta div { margin: 2px 0; }
 .sections { columns: 2 320px; column-gap: 32px; }
 .section { break-inside: avoid; margin-bottom: 18px; }
-.section h4 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); }
+.section h4 { margin: 0 0 4px; font: 500 13px/1.3 var(--font-text); letter-spacing: .4px; color: var(--ink-subtle); }
 .section p { margin: 0; white-space: pre-wrap; }
-.section .alt { color: var(--muted); font-style: italic; }
-.empty { color: var(--muted); text-align: center; margin-top: 15vh; }
-mark { background: var(--warn-soft); color: inherit; }
+.section .alt { color: var(--ink-subtle); font-style: italic; }
 
-/* Editor */
+/* 7 · Neues Lied (Datei / Text) */
+.new-switch { margin-bottom: 18px; }
 .uploader { max-width: 760px; }
-.uploader .panel { padding: 20px; }
-.dropzone { border: 2px dashed var(--line); border-radius: 10px; padding: 36px 16px; text-align: center; cursor: pointer; color: var(--muted); }
-.dropzone.over, .dropzone:hover { border-color: var(--accent); color: var(--text); }
-.dropzone b { color: var(--text); }
+.uploader .panel, .freetext .panel { padding: 20px; }
+.dropzone { display: block; border: 1px dashed var(--hairline-tertiary); border-radius: var(--radius-lg); padding: 36px 16px; text-align: center; cursor: pointer; color: var(--ink-subtle); background: var(--canvas); margin: 0; font-weight: 400; font-size: 14px; transition: background .12s, border-color .12s; }
+.dropzone.over, .dropzone:hover { border-color: var(--ink-subtle); background: var(--surface-2); color: var(--ink-muted); }
+.dropzone b { color: var(--ink); font-weight: 500; }
+.dropzone.small { padding: 18px 12px; font-size: 13px; }
 .up-results { list-style: none; margin: 14px 0 0; padding: 0; }
-.up-results li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.up-results li { padding: 8px 0; border-top: 1px solid var(--hairline); font-size: 13px; }
 .freetext { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-.freetext .panel { padding: 20px; }
-.freetext textarea { min-height: 360px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; line-height: 1.5; resize: vertical; }
-.help pre { margin: 6px 0 0; font-size: 12px; line-height: 1.45; white-space: pre-wrap; }
+.freetext textarea { min-height: 360px; font-family: var(--font-mono); font-size: 13px; line-height: 1.55; resize: vertical; }
+.help pre { margin: 6px 0 0; font: 12px/1.5 var(--font-mono); white-space: pre-wrap; }
 .help ul { margin: 6px 0 0; padding-left: 18px; } .help li { margin: 3px 0; }
 .ft-warn { list-style: none; margin: 0 0 14px; padding: 0; } .ft-warn li { margin-bottom: 6px; }
-.help { font-size: 13px; color: var(--muted); background: var(--code); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; }
-.help code { font-size: 12px; }
-.help summary { cursor: pointer; }
+.help { font-size: 13px; color: var(--ink-subtle); background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 10px 12px; margin-bottom: 14px; }
+.help summary { cursor: pointer; color: var(--ink-muted); }
 .order { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 14px; }
 .order .badge { font-size: 12px; }
-h3 { margin: 0 0 14px; font-size: 16px; }
 
-/* Import */
-.import { display: grid; grid-template-columns: 380px 1fr; gap: 16px; }
-/* Export */
-.exporter { display: grid; grid-template-columns: 300px 1fr 300px; gap: 16px; height: calc(100vh - var(--chrome)); }
+/* 8 · Ablaufplan */
+.planner { display: grid; grid-template-columns: 290px minmax(0, 1fr) 290px; gap: 16px; flex: 1; min-height: 0; }
+.planner .panel { min-height: 0; }
+.ev-date { font-size: 12px; color: var(--ink-subtle); }
+.ct-box { padding: 12px; border-bottom: 1px solid var(--hairline); }
+.ct-box .notice { margin: 0; }
+.range { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-top: 8px; }
+.range input { min-width: 0; padding: 5px 6px; font-size: 12px; }
+input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.55); cursor: pointer; opacity: .8; }
+.pv-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--hairline); }
+.pv-head h3 { margin: 0; }
+.plan-pane { display: flex; flex-direction: column; overflow: hidden; }
+.plan-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+.plan-list li { display: grid; grid-template-columns: 22px 48px 1fr; gap: 8px; align-items: start; padding: 8px 16px; border-bottom: 1px solid var(--hairline); }
+.plan-list li:hover { background: var(--surface-2); }
+.plan-list li.off > :not(:first-child) { opacity: .45; }
+.plan-list li.header { background: var(--surface-2); }
+.plan-list li.header .ttl { font-weight: 600; }
+.plan-list input[type=checkbox] { margin-top: 4px; }
+.plan-list .time { font-size: 12px; color: var(--ink-subtle); padding-top: 2px; font-variant-numeric: tabular-nums; }
+.plan-list .ttl { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.plan-list .ttl span { overflow-wrap: anywhere; }
+.plan-list .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.plan-list .sub { font-size: 12px; color: var(--ink-subtle); overflow-wrap: anywhere; }
+.plan-list li.macro .ttl span { color: var(--ink-muted); }
+.match { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
+.match .badge { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.pick { display: flex; gap: 6px; margin-top: 6px; }
+.pick[hidden] { display: none; }
+.pick input { padding: 4px 8px; font-size: 13px; }
+.plan-stats { display: flex; gap: 6px; flex-wrap: wrap; }
+.lib-order { list-style: none; margin: 0 0 8px; padding: 0; }
+.lib-order li { display: grid; grid-template-columns: 18px 1fr 26px 26px; gap: 4px; align-items: center; font-size: 13px; padding: 3px 0; }
+.lib-order li span:first-child { color: var(--ink-subtle); font-size: 12px; text-align: right; }
+.lib-order button, .hk-row button, .mrule button { border: 1px solid var(--hairline-strong); background: var(--surface-2); border-radius: var(--radius-sm); cursor: pointer; color: var(--ink-subtle); padding: 0; height: 26px; }
+.lib-order button:hover, .hk-row button:hover, .mrule button:hover { background: var(--surface-3); color: var(--ink); }
+.lib-order button:disabled { opacity: .3; cursor: default; }
+.pl-pane { overflow-y: auto; }
+.pl-pane .inner { padding: 14px 16px 16px; }
+.pl-pane .check { font-size: 13px; margin-bottom: 8px; }
+
+/* 9 · Export, Vorschau, Formatierung */
+.exporter { display: grid; grid-template-columns: 290px minmax(0, 1fr) 290px; gap: 16px; flex: 1; min-height: 0; }
 .exporter .list-pane .song-list li { display: flex; gap: 8px; align-items: flex-start; }
 .exporter .song-list li input { margin-top: 4px; flex: none; }
 .exporter .song-list li .info { min-width: 0; flex: 1; }
-.x-foot { padding: 12px; border-top: 1px solid var(--line); }
-.btn.small { padding: 4px 10px; font-size: 13px; }
-.preview-pane { display: flex; flex-direction: column; overflow: hidden; }
-.pv-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.x-foot { padding: 12px 14px; border-top: 1px solid var(--hairline); }
+.preview-pane { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+.pv-head label { margin: 0; font-size: 12px; font-weight: 400; color: var(--ink-subtle); white-space: nowrap; }
+.pv-head input[type=range] { accent-color: var(--primary); vertical-align: middle; width: 120px; }
 .slides { flex: 1; overflow-y: auto; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--thumb, 300px), 100%), 1fr)); gap: 14px; align-content: start; }
 .slides > p { grid-column: 1 / -1; }
 .slide-card { min-width: 0; }
-.slide-card .cap { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 5px; }
-.slide-card .cap i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; border: 1px solid var(--line); }
+.slide-card .cap { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-subtle); margin-top: 5px; }
+.slide-card .cap i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; border: 1px solid var(--hairline); }
 .slide-card .warn-tag { margin-left: auto; color: var(--danger); }
-.thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px; border: 2px solid var(--grp, var(--line)); }
+.thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius-xs); border: 2px solid var(--grp, var(--hairline)); }
 .thumb.overflow { outline: 2px dashed var(--danger); outline-offset: 2px; }
+.hk-row { display: grid; grid-template-columns: 1fr 64px 28px; gap: 6px; margin-bottom: 6px; }
+.hk-row input, .hk-row select { padding: 4px 6px; font-size: 13px; min-width: 0; }
+.hk-row select.dup { border-color: var(--danger); color: var(--danger); }
+.style-pane { overflow-y: auto; min-height: 0; }
+.style-pane form { padding: 0 16px; }
+.st-row { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 13px; }
+.st-row > span { color: var(--ink-subtle); }
+.st-row input[type=number], .st-row select { width: 100%; padding: 4px 8px; font-size: 13px; }
+.st-row input[type=color] { width: 100%; height: 28px; padding: 0 2px; border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm); background: var(--canvas); }
+.seg { display: flex; border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); overflow: hidden; background: var(--canvas); }
+.seg button { flex: 1; border: 0; background: none; padding: 4px 0; font-size: 12px; cursor: pointer; color: var(--ink-subtle); }
+.seg button.on { background: var(--surface-4); color: var(--ink); }
+.toggles { display: flex; gap: 4px; }
+.toggles button { flex: 1; border: 1px solid var(--hairline-strong); background: var(--canvas); border-radius: var(--radius-sm); padding: 3px 0; cursor: pointer; color: var(--ink-subtle); }
+.toggles button.on { background: var(--surface-4); color: var(--ink); border-color: var(--hairline-tertiary); }
+.style-pane > p, .style-pane .btn-row { padding: 0 16px; }
+.style-pane > p { margin: 8px 0 16px; }
+.style-pane .btn-row { margin: 12px 0 0; }
+/* Folien-Vorschau (Bühne, Hilfslinien, Griffe) – funktional unverändert */
 .stage { user-select: none; }
 .stage .frame { position: absolute; cursor: move; touch-action: none; z-index: 2; }
 .slides.show-box .stage .frame, .thumb:hover .stage .frame, .thumb.dragging .stage .frame { outline: calc(2px * var(--inv, 6)) dashed rgba(127, 176, 224, .9); }
@@ -167,170 +343,132 @@ h3 { margin: 0 0 14px; font-size: 16px; }
 .thumb .drag-info { right: 6px; top: 6px; background: rgba(0, 0, 0, .8); color: #fff; padding: 1px 6px; display: none; }
 .thumb.dragging .drag-info { display: block; }
 .thumb .hk { left: 6px; top: 6px; background: #fff; color: #111; padding: 0 6px; font-weight: 700; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
-.hk-row { display: grid; grid-template-columns: 1fr 64px 28px; gap: 6px; margin-bottom: 6px; }
-.hk-row input, .hk-row select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 13px; min-width: 0; }
-.hk-row select.dup { border-color: var(--danger); color: var(--danger); }
-.hk-row button { border: 1px solid var(--line); background: none; border-radius: 6px; cursor: pointer; color: var(--muted); }
 .stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
 .stage .box { position: absolute; display: flex; flex-direction: column; overflow: hidden; }
 .stage .box .content { line-height: 1.2; }
 .stage .p { white-space: pre-wrap; overflow-wrap: break-word; }
-.style-pane { overflow-y: auto; }
-.style-pane form { padding: 0 16px; }
-fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 12px 0 4px; }
-legend { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--accent); padding: 0 6px 0 0; }
-.st-row { display: grid; grid-template-columns: 1fr 120px; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 13px; }
-.st-row > span { color: var(--muted); }
-.st-row input[type=number], .st-row select { width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
-.st-row input[type=color] { width: 100%; height: 28px; padding: 0 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
-.seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.seg button { flex: 1; border: 0; background: none; padding: 4px 0; font-size: 12px; cursor: pointer; color: var(--muted); }
-.seg button.on { background: var(--accent); color: var(--accent-text); }
-.toggles { display: flex; gap: 4px; }
-.toggles button { flex: 1; border: 1px solid var(--line); background: none; border-radius: 6px; padding: 3px 0; cursor: pointer; color: var(--muted); }
-.toggles button.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-@media (max-width: 1100px) {
-  .exporter { grid-template-columns: 280px 1fr; height: auto; }
-  .exporter .list-pane, .preview-pane { height: calc(100vh - var(--chrome)); }
-  .style-pane { grid-column: 1 / -1; }
-}
-select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
-.import .panel { padding: 20px; }
-.log { background: var(--code); border-radius: 6px; padding: 10px 12px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; height: 52vh; overflow-y: auto; white-space: pre-wrap; }
-.log .e { color: var(--danger); } .log .w { color: var(--warn); } .log .o { color: var(--ok); }
-.progress { height: 6px; background: var(--code); border-radius: 3px; overflow: hidden; margin-bottom: 12px; }
-.progress div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
-details.token summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
-.check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 14px; color: var(--text); }
 
-/* Ablaufplan */
-.planner { display: grid; grid-template-columns: 300px 1fr 300px; gap: 16px; height: calc(100vh - var(--chrome)); }
-.planner .panel { min-height: 0; }
-.planner .list-pane .song-list li { display: block; }
-.ev-date { font-size: 12px; color: var(--muted); }
-.ct-box { padding: 12px; border-bottom: 1px solid var(--line); }
-.ct-box .field { margin-bottom: 8px; }
-.ct-box input { padding: 6px 8px; }
-.ct-user { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
-.range { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-top: 8px; }
-.range input { width: 100%; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 13px; }
-.plan-pane { display: flex; flex-direction: column; overflow: hidden; }
-.plan-list { list-style: none; margin: 0; padding: 8px 0; overflow-y: auto; flex: 1; }
-.plan-list li { display: grid; grid-template-columns: 22px 48px 1fr; gap: 8px; align-items: start; padding: 7px 16px; border-bottom: 1px solid var(--line); }
-.plan-list li.off > :not(:first-child) { opacity: .45; }
-.plan-list li.header { background: var(--code); }
-.plan-list li.header .ttl { font-weight: 700; }
-.plan-list input[type=checkbox] { margin-top: 4px; }
-.plan-list .time { font-size: 12px; color: var(--muted); padding-top: 2px; font-variant-numeric: tabular-nums; }
-.plan-list .ttl { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.plan-list .ttl span { overflow-wrap: anywhere; }
-.plan-list .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
-.plan-list .sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.match { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
-.match .badge { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.badge.danger { background: var(--danger-soft); color: var(--danger); }
-.linkbtn { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px; text-decoration: underline; }
-.pick { display: flex; gap: 6px; margin-top: 6px; }
-.pick[hidden] { display: none; }
-.pick input { padding: 4px 8px; font-size: 13px; }
-.plan-stats { display: flex; gap: 6px; flex-wrap: wrap; }
-.lib-order { list-style: none; margin: 0 0 8px; padding: 0; }
-.lib-order li { display: grid; grid-template-columns: 18px 1fr 26px 26px; gap: 4px; align-items: center; font-size: 13px; padding: 3px 0; }
-.lib-order li span:first-child { color: var(--muted); font-size: 12px; text-align: right; }
-.lib-order button { border: 1px solid var(--line); background: none; border-radius: 6px; cursor: pointer; color: var(--muted); padding: 0; height: 24px; }
-.lib-order button:disabled { opacity: .3; cursor: default; }
-.pl-pane { overflow-y: auto; }
-.pl-pane .inner { padding: 0 16px 16px; }
-@media (max-width: 1100px) {
-  .planner { grid-template-columns: 280px 1fr; height: auto; }
-  .planner .list-pane, .plan-pane { height: calc(100vh - var(--chrome)); }
-  .pl-pane { grid-column: 1 / -1; }
-}
-
-/* Kacheln, Listen für Abgleiche */
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
-.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; text-align: left; font: inherit; color: inherit; }
-.stat:hover { border-color: var(--muted); }
-.stat.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
-.stat b { display: block; font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.stat span { font-size: 13px; color: var(--muted); }
-.stat.ok b { color: var(--ok); } .stat.warn b { color: var(--warn); } .stat.danger b { color: var(--danger); } .stat.info b { color: var(--accent); }
-.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
-.toolbar input[type=search] { max-width: 320px; }
-.toolbar .spacer { flex: 1; }
-.rows { list-style: none; margin: 0; padding: 0; }
-.rows > li { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: start; padding: 9px 14px; border-bottom: 1px solid var(--line); }
-.rows > li:last-child { border-bottom: 0; }
-.rows > li:hover { background: var(--bg); }
-.rows input[type=checkbox] { margin-top: 4px; }
-.rows .ttl { font-weight: 500; overflow-wrap: anywhere; }
-.rows .sub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.rows .diff { margin-top: 6px; font-size: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.rows .diff div { background: var(--code); border-radius: 6px; padding: 6px 8px; }
-.dupe-group { border-bottom: 1px solid var(--line); padding: 12px 14px; }
+/* 10 · Abgleich (Pipeline + Schritte) */
+.pipe { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr) 28px minmax(0, 1fr); align-items: stretch; margin-bottom: 20px; }
+.pipe-step { position: relative; display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 14px 16px; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 var(--hl); cursor: pointer; color: var(--ink); transition: background .12s; }
+.pipe-step:hover { background: var(--surface-2); }
+.pipe-step.active { background: var(--surface-2); border-color: var(--hairline-strong); }
+.pipe-step.active::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 2px; background: var(--primary); border-radius: 0 2px 2px 0; }
+.pipe-step .pn { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--hairline-strong); color: var(--ink-muted); font-size: 11px; font-weight: 600; flex: none; }
+.pipe-step .nm { display: flex; align-items: center; gap: 8px; font: 600 14px/1.3 var(--font-display); letter-spacing: -0.2px; }
+.pipe-step small { font-size: 12px; color: var(--ink-subtle); line-height: 1.45; }
+.pipe-step .badge { align-self: flex-start; margin-top: auto; }
+.pipe-link { display: grid; place-items: center; color: var(--ink-tertiary); }
+.pipe-link svg { width: 18px; height: 18px; }
+.sync-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.sync-grid .log { height: 36vh; }
+.sync-grid .card { padding: 18px; }
+.dupe-group { border-bottom: 1px solid var(--hairline); padding: 12px 14px; }
 .dupe-group:last-child { border-bottom: 0; }
-.dupe-group h4 { margin: 0 0 8px; font-size: 15px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.dupe-group h4 { margin: 0 0 8px; font: 600 14px/1.3 var(--font-text); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .dupe-file { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 6px 0; }
-.dupe-file + .dupe-file { border-top: 1px dashed var(--line); }
+.dupe-file + .dupe-file { border-top: 1px dashed var(--hairline); }
 .dupe-file .ttl { font-weight: 500; overflow-wrap: anywhere; }
-.dupe-file .sub { font-size: 12px; color: var(--muted); }
-.mrule { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
-.mrule .mr-match { grid-column: 1 / -1; }
-.mrule input, .mrule select { padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 13px; min-width: 0; }
-.mrule button { border: 1px solid var(--line); background: none; border-radius: 6px; cursor: pointer; color: var(--muted); }
-.macro-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 1px 8px 1px 4px; margin: 4px 4px 0 0; cursor: pointer; }
-.macro-chip.off { opacity: .5; text-decoration: line-through; }
-.plan-list li.macro .ttl span { color: var(--accent); }
-.sbs { margin-top: 8px; width: 100%; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13px; }
+.dupe-file .sub { font-size: 12px; color: var(--ink-subtle); }
+.sbs { margin-top: 8px; width: 100%; border: 1px solid var(--hairline-strong); border-radius: var(--radius-md); overflow: hidden; font-size: 13px; background: var(--canvas); }
 .sbs table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.sbs th { background: var(--code); text-align: left; font-weight: 600; padding: 6px 8px; font-size: 12px; overflow-wrap: anywhere; }
-.sbs td { padding: 2px 8px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 1px solid var(--line); }
+.sbs th { background: var(--surface-2); text-align: left; font-weight: 600; padding: 6px 8px; font-size: 12px; overflow-wrap: anywhere; }
+.sbs td { padding: 2px 8px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 1px solid var(--hairline); }
 .sbs td:first-child { border-left: 0; }
-.sbs tr.group td { font-weight: 600; color: var(--accent); padding-top: 6px; }
-.sbs tr.slide td { height: 6px; padding: 0; border-top: 1px dashed var(--line); }
-.sbs .del { background: var(--danger-soft); } .sbs .add { background: var(--ok-soft); }
-.sbs .chg { background: var(--warn-soft); }
-.sbs .chg mark { background: rgba(255, 170, 0, .45); color: inherit; border-radius: 2px; }
-.sbs .empty { background: repeating-linear-gradient(45deg, transparent 0 6px, var(--code) 6px 12px); }
-.sbs tr.fold td { text-align: center; color: var(--muted); font-style: italic; background: var(--code); }
+.sbs tr.group td { font-weight: 600; color: var(--ink-muted); padding-top: 6px; }
+.sbs tr.slide td { height: 6px; padding: 0; border-top: 1px dashed var(--hairline); }
+.sbs .del { background: var(--danger-bg); } .sbs .add { background: var(--ok-bg); } .sbs .chg { background: var(--warn-bg); }
+.sbs .chg mark { background: rgba(214, 165, 74, .30); color: inherit; border-radius: 2px; }
+.sbs .empty { background: var(--surface-2); margin: 0; text-align: left; }
+.sbs tr.fold td { text-align: center; color: var(--ink-subtle); font-style: italic; background: var(--surface-2); }
 .sbs .meta td { font-size: 12px; }
-.sbs .meta td.diffv { background: var(--warn-soft); }
+.sbs .meta td.diffv { background: var(--warn-bg); }
 .sbs-scroll { max-height: 420px; overflow-y: auto; }
-.ldiff { margin-top: 6px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); border-radius: 6px; padding: 6px 8px; max-height: 260px; overflow-y: auto; }
+.ldiff { margin-top: 6px; font: 12px/1.5 var(--font-mono); background: var(--canvas); border: 1px solid var(--hairline); border-radius: var(--radius-md); padding: 6px 8px; max-height: 260px; overflow-y: auto; }
 .ldiff div { white-space: pre-wrap; overflow-wrap: anywhere; padding: 0 4px; border-radius: 3px; }
-.ldiff .add { background: var(--ok-soft); color: var(--ok); }
-.ldiff .del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
-.ldiff .same { color: var(--muted); }
-.ldiff .gap { color: var(--muted); font-style: italic; }
-.rows .diff b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 2px; }
-.rows .empty-row { display: block; color: var(--muted); padding: 24px 14px; text-align: center; }
-.scroll { max-height: calc(100vh - var(--chrome) - 210px); min-height: 240px; overflow-y: auto; }
-.actionbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); background: var(--panel); border-radius: 0 0 12px 12px; }
-.sync-grid { display: grid; grid-template-columns: 1fr 380px; gap: 16px; align-items: start; }
-.sync-grid .log { height: 40vh; }
-.card { padding: 20px; }
-.card h3 { display: flex; align-items: center; gap: 8px; }
-.badge.info { background: var(--accent-soft); color: var(--accent); }
+.ldiff .add { background: var(--ok-bg); color: var(--ok); }
+.ldiff .del { background: var(--danger-bg); color: var(--danger); text-decoration: line-through; }
+.ldiff .same { color: var(--ink-subtle); }
+.ldiff .gap { color: var(--ink-subtle); font-style: italic; }
 
-/* Einstellungen */
+/* 11 · Werkzeuge */
+.tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.tool-card { display: flex; flex-direction: column; gap: 14px; }
+.tool-card.wide { grid-column: 1 / -1; }
+.tool-card .tc-head h3 { margin: 0 0 4px; font-size: 16px; }
+.tool-card .tc-head p { margin: 0; font-size: 13px; color: var(--ink-subtle); }
+.tool-card.off { opacity: .6; }
+.tool-card.off .tc-body { pointer-events: none; }
+.tool-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.tool-row .field { margin: 0; flex: 1 1 140px; min-width: 0; }
+.tool-row select { width: 100%; }
+.tool-hint { font-size: 12px; color: var(--ink-subtle); margin: 0; }
+.tool-hint:empty { display: none; }
+.tool-row .btn { min-height: 38px; }
+.tool-result { display: grid; gap: 10px; }
+.tool-result:empty { display: none; }
+.tool-result .notice { margin: 0; }
+.dl-bar { display: grid; gap: 6px; }
+.dl-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--ink-subtle); }
+.dl-meta b { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-bar .progress { margin: 0; }
+.font-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.font-table th { text-align: left; font: 500 12px/1.3 var(--font-text); letter-spacing: .4px; color: var(--ink-subtle); padding: 6px 10px; border-bottom: 1px solid var(--hairline); }
+.font-table td { padding: 8px 10px; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
+.font-table tr:hover td { background: var(--surface-2); }
+.font-table select { width: 100%; max-width: 240px; padding: 4px 28px 4px 8px; font-size: 13px; }
+.font-table .prev { color: var(--ink-muted); font-size: 15px; margin-left: 8px; }
+.font-table-wrap { border: 1px solid var(--hairline); border-radius: var(--radius-md); overflow: hidden; max-height: 360px; overflow-y: auto; }
+.switch { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 14px; font-weight: 400; color: var(--ink); cursor: pointer; }
+
+/* 12 · Einstellungen */
 .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
-.settings .card p.lead { margin: -8px 0 14px; font-size: 13px; color: var(--muted); }
 .path-row { display: flex; gap: 6px; }
 .path-row input { font-size: 13px; }
-.status-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--ok-soft); margin-bottom: 14px; }
-.status-box.off { background: var(--code); }
+.status-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: var(--radius-md); background: var(--ok-bg); border: 1px solid var(--ok-line); margin-bottom: 14px; }
+.status-box.off { background: var(--surface-2); border-color: var(--hairline-strong); }
 .kv { font-size: 13px; display: grid; grid-template-columns: 140px 1fr; gap: 4px 10px; }
-.kv span:nth-child(odd) { color: var(--muted); }
+.kv span:nth-child(odd) { color: var(--ink-subtle); }
 .kv code { overflow-wrap: anywhere; }
-@media (max-width: 1000px) { .sync-grid { grid-template-columns: 1fr; } }
+.mrule { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--hairline); }
+.mrule .mr-match { grid-column: 1 / -1; }
+.mrule input, .mrule select { padding: 5px 8px; font-size: 13px; min-width: 0; }
+.macro-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; border: 1px solid var(--hairline-strong); border-radius: var(--radius-pill); padding: 1px 8px 1px 4px; margin: 4px 4px 0 0; cursor: pointer; }
+.macro-chip.off { opacity: .5; text-decoration: line-through; }
 
+/* 13 · Responsiv */
+@media (max-width: 1100px) {
+  .exporter { grid-template-columns: 280px minmax(0, 1fr); }
+  .style-pane { grid-column: 1 / -1; }
+  .planner { grid-template-columns: 270px minmax(0, 1fr); }
+  .pl-pane { grid-column: 1 / -1; }
+  .tab.fill { flex: none; height: auto; }
+  .exporter, .planner { flex: none; }
+  .exporter .list-pane, .preview-pane, .planner .list-pane, .plan-pane { height: calc(100vh - 160px); min-height: 420px; }
+  .tools { grid-template-columns: 1fr; }
+}
+@media (max-width: 1000px) { .sync-grid { grid-template-columns: 1fr; } }
+@media (max-width: 900px) {
+  :root { --sidebar-w: 56px; }
+  .sidebar { padding: 14px 8px 10px; }
+  .brand { font-size: 0; padding-bottom: 14px; }
+  .brand::before { content: "SB"; font-size: 14px; }
+  .nav-group > .eyebrow { display: none; }
+  .nav-item { justify-content: center; padding: 9px 0; font-size: 0; gap: 0; }
+  .nav-item::before { left: -8px !important; }
+  .nav-item .count { position: absolute; top: 2px; right: 2px; font-size: 10px; padding: 2px 4px; margin: 0; }
+  .ct-pill { justify-content: center; padding: 9px 0; font-size: 0; }
+  .ct-pill i { margin: 0; }
+  main { padding: 16px; }
+  .update-bar { padding: 12px 16px 0; }
+  .pipe { grid-template-columns: 1fr; gap: 8px; }
+  .pipe-link { display: none; }
+}
 @media (max-width: 860px) {
-  header { gap: 10px; padding: 0 12px; } header h1, .ct-pill span { display: none; }
-  nav.main { overflow-x: auto; scrollbar-width: none; } nav.main button { white-space: nowrap; padding: 7px 9px; }
-  .subbar { padding: 10px 16px 0; }
-  main { padding: 12px 16px; }
   .settings { grid-template-columns: 1fr; } .rows .diff { grid-template-columns: 1fr; }
-  .library, .uploader, .freetext, .import, .grid2, .exporter, .planner { grid-template-columns: 1fr; height: auto; }
+  .library, .uploader, .freetext, .grid2, .exporter, .planner { grid-template-columns: 1fr; height: auto; flex: none; }
+  .library { flex: none; }
   .planner .list-pane { height: 60vh; } .plan-pane { height: 75vh; }
   .exporter .list-pane { height: 60vh; } .preview-pane { height: 75vh; }
   .list-pane { max-height: 50vh; }
@@ -339,22 +477,40 @@ details.token summary { cursor: pointer; font-size: 13px; color: var(--muted); m
 </style>
 </head>
 <body>
-<header>
-  <div class="brand"><div class="logo">♪</div><h1>SongBridge</h1></div>
-  <nav class="main">
-    <button data-main="lieder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>Lieder</button>
-    <button data-main="ct"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M5 8h14"/></svg>ChurchTools</button>
-    <button data-main="pp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>ProPresenter</button>
-    <button data-main="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Einstellungen</button>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand">SongBridge</div>
+  <nav id="nav" aria-label="Hauptnavigation">
+    <div class="nav-group"><span class="eyebrow">Gottesdienst</span>
+      <button class="nav-item" data-nav="plan" title="Ablaufplan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span class="lbl">Ablaufplan</span></button>
+    </div>
+    <div class="nav-group"><span class="eyebrow">Lieder</span>
+      <button class="nav-item" data-nav="songs" title="Bibliothek"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="lbl">Bibliothek</span></button>
+      <button class="nav-item" data-nav="new" title="Neues Lied"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span class="lbl">Neues Lied</span></button>
+      <button class="nav-item" data-nav="export" title="Formatierung &amp; Export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg><span class="lbl">Formatierung &amp; Export</span></button>
+    </div>
+    <div class="nav-group"><span class="eyebrow">Abgleich</span>
+      <button class="nav-item" data-nav="sync" title="Synchronisieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg><span class="lbl">Synchronisieren</span><span class="count" id="nav-sync-count" hidden></span></button>
+    </div>
+    <div class="nav-group"><span class="eyebrow">Werkzeuge</span>
+      <button class="nav-item" data-nav="tools" title="Medien &amp; Schriften"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span class="lbl">Medien &amp; Schriften</span></button>
+    </div>
   </nav>
-  <button class="ct-pill" id="ct-pill" title="ChurchTools-Anmeldung (Einstellungen)"><i></i><span>ChurchTools: nicht angemeldet</span></button>
-</header>
+  <div class="side-foot">
+    <button class="ct-pill" id="ct-pill" title="ChurchTools-Anmeldung (Einstellungen)"><i></i><span><b>ChurchTools</b><em>nicht angemeldet</em></span></button>
+    <button class="nav-item" data-nav="settings" title="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="lbl">Einstellungen</span></button>
+  </div>
+</aside>
+<div class="content">
 <div class="update-bar" id="update-bar" hidden></div>
-<div class="subbar" id="subbar" hidden><div class="subnav" id="subnav"></div></div>
 
 <main>
   <!-- ======================= Lieder ======================= -->
-  <section class="tab" id="tab-songs">
+  <section class="tab fill" id="tab-songs">
+    <div class="page-head">
+      <div><h1>Bibliothek</h1><p>Alle Lieder deiner Liederdatenbank – aus ChurchTools importiert oder selbst erfasst.</p></div>
+      <div class="btn-row"><button class="btn primary" data-goto="upload">Neues Lied</button></div>
+    </div>
     <div class="library">
       <div class="panel list-pane">
         <div class="list-head">
@@ -373,7 +529,14 @@ details.token summary { cursor: pointer; font-size: 13px; color: var(--muted); m
     </div>
   </section>
 
-  <!-- ======================= Hochladen ======================= -->
+  <!-- ======================= Neues Lied (Datei hochladen | Text eingeben) ======================= -->
+  <div data-views="upload freetext" hidden>
+    <div class="page-head">
+      <div><h1 id="new-title">Neues Lied</h1><p id="new-lead">Lieder aus Dateien übernehmen oder den Liedtext direkt eingeben.</p></div>
+    </div>
+    <div class="new-switch" id="new-switch"><div class="tabs" role="tablist" aria-label="Art der Eingabe">
+      <button role="tab" data-view="upload">Datei hochladen</button><button role="tab" data-view="freetext">Text eingeben</button></div></div>
+  </div>
   <section class="tab" id="tab-upload" hidden>
     <div class="uploader">
       <div class="panel">
@@ -418,7 +581,7 @@ details.token summary { cursor: pointer; font-size: 13px; color: var(--muted); m
             <li><b>Zweisprachig:</b> in jedem Abschnitt abwechselnd eine Zeile Original, darunter ihre Übersetzung – und das Häkchen
               „Zweisprachig“ unter dem Textfeld setzen (SongBridge schlägt es bei Deutsch/Englisch automatisch vor).</li>
             <li><b>Eigene Folienumbrüche:</b> <code>--</code> allein in einer Zeile beginnt innerhalb eines Abschnitts eine neue Folie.
-              Wirkt beim Export mit „Folienumbruch: Absatz“ (ProPresenter → Formatierung).</li>
+              Wirkt beim Export mit „Folienumbruch: Absatz“ (Formatierung &amp; Export).</li>
             <li>Ohne Namen gilt ein Abschnitt als nächste Strophe; <code>1. Text …</code> am Anfang = Strophe 1. Keine Akkorde.</li>
           </ul>
           <pre>Strophe 1
@@ -459,7 +622,11 @@ Refrain</pre>
   </section>
 
   <!-- ======================= Ablaufplan ======================= -->
-  <section class="tab" id="tab-plan" hidden>
+  <section class="tab fill" id="tab-plan" hidden>
+    <div class="page-head">
+      <div><h1>Ablaufplan</h1><p>Gottesdienst-Termin wählen, Lieder prüfen und als ProPresenter-Playlist herunterladen.</p></div>
+      <div class="btn-row"><button class="btn primary" id="pl-start" disabled>.proPlaylist herunterladen</button></div>
+    </div>
     <div class="planner">
       <!-- Termine -->
       <div class="panel list-pane">
@@ -484,7 +651,7 @@ Refrain</pre>
           <div class="plan-stats" id="plan-stats"></div>
         </div>
         <div id="plan-msg" style="padding:0 16px"></div>
-        <ul class="plan-list" id="plan-list"><li style="display:block;border:0" class="muted">Links bei ChurchTools anmelden und einen Termin wählen.</li></ul>
+        <ul class="plan-list" id="plan-list"><li style="display:block;border:0" class="muted">Termin links wählen.</li></ul>
       </div>
 
       <!-- Playlist -->
@@ -492,8 +659,7 @@ Refrain</pre>
         <div class="pv-head"><h3 style="margin:0">ProPresenter-Playlist</h3><span class="muted" id="pl-saved" style="font-size:12px"></span></div>
         <div class="inner">
           <div class="field"><label for="pl-name">Name der Playlist</label><input type="text" id="pl-name"></div>
-          <button class="btn primary" id="pl-start" style="width:100%" disabled>.proPlaylist herunterladen</button>
-          <div id="pl-msg" style="margin-top:8px"></div>
+          <div id="pl-msg"></div>
 
           <label class="check" style="margin-top:12px;font-size:13px" title="Standard: nur die roten Überschriften. Einzelne Punkte lassen sich im Ablauf per Häkchen trotzdem übernehmen."><input type="checkbox" data-pl="include_items"> Auch normale Ablaufpunkte (rosa) übernehmen</label>
           <fieldset style="margin-top:8px"><legend>Automatisch einfügen</legend>
@@ -509,7 +675,11 @@ Refrain</pre>
   </section>
 
   <!-- ======================= Export ======================= -->
-  <section class="tab" id="tab-export" hidden>
+  <section class="tab fill" id="tab-export" hidden>
+    <div class="page-head">
+      <div><h1>Formatierung &amp; Export</h1><p>Aussehen der Folien einstellen, Vorschau prüfen und Lieder als ProPresenter-Dateien (.pro) herunterladen.</p></div>
+      <div class="btn-row"><button class="btn primary" id="x-start">Auswahl als .pro herunterladen</button></div>
+    </div>
     <div class="exporter">
       <!-- Auswahl -->
       <div class="panel list-pane">
@@ -530,8 +700,7 @@ Refrain</pre>
         <div class="x-foot">
           <div class="muted" id="x-count" style="font-size:12px;margin-bottom:8px"></div>
           <label class="check" style="margin-bottom:8px;font-size:13px"><input type="checkbox" id="x-json"> .json-Zwischendateien mitliefern</label>
-          <button class="btn primary" id="x-start" style="width:100%">Auswahl als .pro herunterladen</button>
-          <div id="x-msg" style="margin-top:8px"></div>
+          <div id="x-msg"></div>
         </div>
       </div>
 
@@ -560,13 +729,33 @@ Refrain</pre>
     </div>
   </section>
 
+  <!-- ======================= Synchronisieren: Kopf mit 3-Schritt-Pipeline ======================= -->
+  <div data-views="import ppdiff dupes" hidden>
+    <div class="page-head">
+      <div><h1>Synchronisieren</h1><p>So kommen eure Lieder von ChurchTools bis nach ProPresenter – in drei Schritten.</p></div>
+    </div>
+    <div class="pipe" id="pipe">
+      <button class="pipe-step" data-step="import"><span class="nm"><span class="pn">1</span>ChurchTools → Liederdatenbank</span>
+        <small>Neue und geänderte Lieder aus ChurchTools in die lokale Liederdatenbank holen.</small>
+        <span class="badge pending" id="pipe-import">Noch nicht geprüft</span></button>
+      <div class="pipe-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+      <button class="pipe-step" data-step="ppdiff"><span class="nm"><span class="pn">2</span>Liederdatenbank → ProPresenter</span>
+        <small>Fehlende oder abweichende Lieder in die ProPresenter-Bibliothek schreiben.</small>
+        <span class="badge pending" id="pipe-ppdiff">Noch nicht verglichen</span></button>
+      <div class="pipe-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+      <button class="pipe-step" data-step="dupes"><span class="nm"><span class="pn">3</span>Aufräumen: Duplikate</span>
+        <small>Doppelte Präsentationen in ProPresenter finden und löschen.</small>
+        <span class="badge pending" id="pipe-dupes">Noch nicht gesucht</span></button>
+    </div>
+  </div>
+
   <!-- ======================= ChurchTools: Lieder-Import ======================= -->
   <section class="tab" id="tab-import" hidden>
-    <div class="page-head">
-      <div><h2>Lieder aus ChurchTools</h2>
+    <div class="page-head step">
+      <div><h2>Lieder aus ChurchTools holen</h2>
         <p>Zuerst wird nur die Liederliste abgefragt und mit deiner Liederdatenbank verglichen – heruntergeladen werden nur neue und geänderte Lieder.</p></div>
       <div class="btn-row">
-        <label class="check" style="margin:0;font-size:13px" title="Gilt nur für neu hinzukommende Lieder"><input type="checkbox" id="i-cat"> Unterordner pro Kategorie</label>
+        <label class="check" title="Gilt nur für neu hinzukommende Lieder"><input type="checkbox" id="i-cat"> Unterordner pro Kategorie</label>
         <button class="btn primary" id="i-check">Auf Änderungen prüfen</button>
       </div>
     </div>
@@ -599,8 +788,8 @@ Refrain</pre>
 
   <!-- ======================= ProPresenter: Abgleich ======================= -->
   <section class="tab" id="tab-ppdiff" hidden>
-    <div class="page-head">
-      <div><h2>Liederdatenbank ↔ ProPresenter</h2>
+    <div class="page-head step">
+      <div><h2>Liederdatenbank → ProPresenter</h2>
         <p id="d-dir">Vergleicht die Lieder dieses Programms mit der Lieder-Bibliothek in ProPresenter (Name und Liedtext).</p></div>
       <div class="btn-row"><button class="btn primary" id="d-check">Neu vergleichen</button></div>
     </div>
@@ -622,17 +811,17 @@ Refrain</pre>
       </div>
     </div>
     <div id="d-result" style="margin-top:12px"></div>
-    <p class="muted" style="font-size:12px">Formatierung wie unter „Export &amp; Formatierung“. Überschriebene Dateien werden vorher im Ordner <code>backup/</code> gesichert.
+    <p class="muted" style="font-size:12px">Formatierung wie unter „Formatierung &amp; Export“. Überschriebene Dateien werden vorher im Ordner <code>backup/</code> gesichert.
       ProPresenter übernimmt neue Dateien in der Regel sofort; sonst ProPresenter neu starten.</p>
   </section>
 
   <!-- ======================= ProPresenter: Duplikate ======================= -->
   <section class="tab" id="tab-dupes" hidden>
-    <div class="page-head">
+    <div class="page-head step">
       <div><h2>Doppelte Präsentationen</h2>
         <p id="du-dir">Findet Lieder, die in ProPresenter mehrfach vorhanden sind – gleicher Name (auch „Lied (2)“, „Lied - Kopie“) oder gleicher Liedtext.</p></div>
       <div class="btn-row">
-        <label class="check" style="margin:0;font-size:13px"><input type="checkbox" id="du-all"> Alle Bibliotheken durchsuchen</label>
+        <label class="check"><input type="checkbox" id="du-all"> Alle Bibliotheken durchsuchen</label>
         <button class="btn primary" id="du-check">Neu suchen</button>
       </div>
     </div>
@@ -662,13 +851,78 @@ Refrain</pre>
       <code>backup/geloescht/</code>. Zeigt ProPresenter ein gelöschtes Lied noch an, ProPresenter einmal neu starten.</p>
   </section>
 
+  <!-- ======================= Werkzeuge ======================= -->
+  <section class="tab" id="tab-tools" hidden>
+    <div class="page-head">
+      <div><h1>Werkzeuge</h1><p>Folien umwandeln, Videos laden und Schriften für ProPresenter prüfen.</p></div>
+    </div>
+    <div class="tools">
+      <!-- PDF / PowerPoint -> Bilder -->
+      <div class="card tool-card" id="tc-slides">
+        <div class="tc-head"><h3>PDF / PowerPoint → Bilder</h3>
+          <p>Wandelt Folien in Bilder um – als ZIP oder als fertige ProPresenter-Präsentation.</p></div>
+        <div class="tc-body" style="display:grid;gap:14px">
+          <label class="dropzone small" id="tl-drop">
+            <input type="file" id="tl-file" accept=".pdf,.pptx,.ppt,.key" hidden>
+            <span id="tl-drop-text"><b>Datei hierher ziehen</b> oder klicken (.pdf, .pptx, .ppt, .key)</span>
+          </label>
+          <div class="tool-row">
+            <div class="field"><label for="tl-out">Ausgabe</label>
+              <select id="tl-out"><option value="zip">Bilder (ZIP)</option><option value="pro">ProPresenter-Präsentation (.pro)</option></select></div>
+            <button class="btn" id="tl-go" disabled>Umwandeln</button>
+          </div>
+          <p class="tool-hint" id="tl-hint"></p>
+        </div>
+        <div class="tool-result" id="tl-res"></div>
+      </div>
+
+      <!-- YouTube -->
+      <div class="card tool-card" id="tc-yt">
+        <div class="tc-head"><h3>Video von YouTube laden</h3>
+          <p>Lädt ein Video oder nur den Ton in den Download-Ordner.</p></div>
+        <div class="tc-body" style="display:grid;gap:14px">
+          <div class="field" style="margin:0"><label for="yt-url">Video-Adresse</label>
+            <input type="url" id="yt-url" placeholder="https://www.youtube.com/watch?v=…" spellcheck="false" autocomplete="off"></div>
+          <div class="tool-row">
+            <div class="field"><label for="yt-mode">Art</label>
+              <select id="yt-mode"><option value="video">Video</option><option value="audio">Nur Ton</option></select></div>
+            <div class="field"><label for="yt-q">Qualität</label>
+              <select id="yt-q"><option value="best">Beste</option><option value="1080">1080p</option><option value="720">720p</option></select></div>
+            <button class="btn" id="yt-go">Laden</button>
+          </div>
+          <p class="tool-hint" id="yt-hint">Nur Videos verwenden, für die ihr die Rechte habt (z. B. eigene Inhalte oder CCLI-/Video-Lizenz).</p>
+        </div>
+        <div class="tool-result" id="yt-res"></div>
+      </div>
+
+      <!-- Schriften -->
+      <div class="card tool-card wide" id="tc-fonts">
+        <div class="tc-head"><h3>Schriften prüfen &amp; ersetzen</h3>
+          <p>ProPresenter zeigt Lieder nur mit installierten Schriften richtig an. Fehlende Schriften ersetzt SongBridge automatisch durch eine ähnliche.</p></div>
+        <label class="switch" for="fn-auto"><input type="checkbox" id="fn-auto"> Fehlende Schriften automatisch ersetzen (Playlist-Export)
+          <span class="muted" id="fn-count" style="font-size:12px"></span></label>
+        <div class="btn-row">
+          <button class="btn" id="fn-scan">Bibliothek prüfen</button>
+          <button class="btn danger" id="fn-fix" disabled>Fehlende in der Bibliothek ersetzen</button>
+        </div>
+        <div class="tool-result" id="fn-res"></div>
+        <div id="fn-table"></div>
+        <label class="dropzone small" id="fn-drop">
+          <input type="file" id="fn-file" accept=".pro,.pptx" hidden>
+          <span><b>Einzelne Datei reparieren</b> – .pro oder .pptx hierher ziehen oder klicken</span>
+        </label>
+        <div class="tool-result" id="fn-file-res"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- ======================= Einstellungen ======================= -->
   <section class="tab" id="tab-settings" hidden>
-    <div class="page-head"><div><h2>Einstellungen</h2><p>Anmeldung bei ChurchTools und Ordner der ProPresenter-Bibliothek.</p></div></div>
+    <div class="page-head"><div><h1>Einstellungen</h1><p>Anmeldung bei ChurchTools, ProPresenter-Ordner, Makros und Updates.</p></div></div>
     <div class="settings">
       <div class="panel card">
         <h3>ChurchTools-Anmeldung</h3>
-        <p class="lead">Wird für Ablaufpläne und den Lieder-Import gebraucht.</p>
+        <p class="lead">Wird für den Ablaufplan und das Synchronisieren der Lieder gebraucht.</p>
         <div id="s-ct"></div>
       </div>
 
@@ -744,6 +998,8 @@ Refrain</pre>
     </div>
   </section>
 </main>
+</div>
+</div>
 
 <script>
 const $ = (s, el = document) => el.querySelector(s);
@@ -765,27 +1021,31 @@ async function api(path, opts = {}) {
 }
 
 /* ---------------- Navigation ---------------- */
-// Hauptbereiche mit Unterreitern; jede Ansicht ist eine <section id="tab-…">.
-const AREAS = {
-  lieder: {views: [["songs", "Bibliothek"], ["upload", "Hochladen"], ["freetext", "Freitext"]]},
-  ct: {views: [["plan", "Ablaufpläne"], ["import", "Lieder-Import"]]},
-  pp: {views: [["ppdiff", "Abgleich"], ["dupes", "Duplikate"], ["export", "Export & Formatierung"]]},
-  settings: {views: [["settings", "Einstellungen"]]},
+// Seitenleiste nach Aufgaben; jede Ansicht ist eine <section id="tab-…">. Mehrere Ansichten können zu einem Menüpunkt gehören.
+const NAV_VIEWS = {
+  plan: ["plan"], songs: ["songs"], new: ["upload", "freetext"], export: ["export"],
+  sync: ["import", "ppdiff", "dupes"], tools: ["tools"], settings: ["settings"],
 };
-const areaOf = view => Object.keys(AREAS).find(a => AREAS[a].views.some(([v]) => v === view)) || "lieder";
-let lastView = {};
-try { lastView = JSON.parse(store.get("views") || "{}") || {}; } catch {}
+const navOf = view => Object.keys(NAV_VIEWS).find(k => NAV_VIEWS[k].includes(view));
+let lastView = {};  // zuletzt gezeigte Ansicht je Menüpunkt (alte Speicherung „views“ wird bewusst ignoriert)
+try { lastView = JSON.parse(store.get("navlast") || "{}") || {}; } catch {}
+const defaultView = () => ctState.loggedIn ? "plan" : "songs";
 
 function showTab(name) {
-  if (!document.getElementById("tab-" + name)) name = "songs";
-  const area = areaOf(name), def = AREAS[area];
-  lastView[area] = name;
-  store.set("views", JSON.stringify(lastView));
-  document.querySelectorAll("nav.main button").forEach(b => b.classList.toggle("active", b.dataset.main === area));
-  $("#subbar").hidden = def.views.length < 2;
-  $("#subnav").innerHTML = def.views.map(([v, l]) => `<button data-view="${v}" class="${v === name ? "active" : ""}">${esc(l)}</button>`).join("");
-  document.querySelector("main").style.setProperty("--chrome", def.views.length < 2 ? "100px" : "150px");
+  if (!document.getElementById("tab-" + name)) name = defaultView();
+  const nav = name === "freetext" && ftEdit ? "songs" : navOf(name);  // Lied bearbeiten gehört zur Bibliothek
+  lastView[nav] = name;
+  store.set("navlast", JSON.stringify(lastView));
+  document.querySelectorAll(".nav-item").forEach(b => {
+    const on = b.dataset.nav === nav;
+    b.classList.toggle("active", on);
+    if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+  });
+  document.querySelectorAll("[data-views]").forEach(el => el.hidden = !el.dataset.views.split(" ").includes(name));
+  document.querySelectorAll("#new-switch [data-view]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === name)));
+  document.querySelectorAll("#pipe .pipe-step").forEach(b => b.classList.toggle("active", b.dataset.step === name));
   document.querySelectorAll(".tab").forEach(t => t.hidden = t.id !== "tab-" + name);
+  document.querySelector("main").scrollTop = 0;
   store.set("tab", name);
   if (name === "export") openExportTab();
   if (name === "plan") openPlanTab();
@@ -793,20 +1053,45 @@ function showTab(name) {
   if (name === "ppdiff") openDiffTab();
   if (name === "dupes") openDupesTab();
   if (name === "settings") openSettingsTab();
+  if (name === "tools") openToolsTab();
 }
 function openView(name) {
   showTab(name);
 }
-document.querySelectorAll("nav.main button").forEach(b => b.onclick = () => {
-  const area = b.dataset.main;
-  openView(lastView[area] || AREAS[area].views[0][0]);
+document.querySelectorAll(".nav-item").forEach(b => b.onclick = () => {
+  const k = b.dataset.nav;
+  openView(NAV_VIEWS[k].includes(lastView[k]) && !(lastView[k] === "freetext" && ftEdit) ? lastView[k] : NAV_VIEWS[k][0]);
 });
-$("#subnav").onclick = e => { const b = e.target.closest("button[data-view]"); if (b) openView(b.dataset.view); };
+$("#new-switch").onclick = e => { const b = e.target.closest("[data-view]"); if (b) openView(b.dataset.view); };
+$("#pipe").onclick = e => { const b = e.target.closest("[data-step]"); if (b) openView(b.dataset.step); };
 $("#ct-pill").onclick = () => showTab("settings");
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-goto]");
   if (a) { e.preventDefault(); showTab(a.dataset.goto); }
 });
+
+// Status der drei Abgleich-Schritte (nur mit bereits geladenen Daten – es wird nichts zusätzlich abgefragt)
+function updatePipe() {
+  const set = (id, text, cls) => { const el = $("#pipe-" + id); if (el) { el.textContent = text; el.className = "badge " + cls; } };
+  let todo = 0, known = false;
+  if (!ctState.loggedIn) set("import", "Nicht bei ChurchTools angemeldet", "missing");
+  else if (syncPlan) {
+    const n = syncPlan.counts.new + syncPlan.counts.changed; todo += n; known = true;
+    set("import", n ? `${n} ${n === 1 ? "Lied" : "Lieder"} zu laden` : "Alles aktuell", n ? "missing" : "covered");
+  } else if (lastImport && !lastImport.error) set("import", `${lastImport.downloaded} geladen`, "covered");
+  else set("import", "Noch nicht geprüft", "pending");
+  if (diffData) {
+    const n = diffData.rows.filter(DIFF_KINDS.todo[2]).length; todo += n; known = true;
+    set("ppdiff", n ? `${n} ${n === 1 ? "Unterschied" : "Unterschiede"}` : "Alles abgeglichen", n ? "missing" : "covered");
+  } else set("ppdiff", "Noch nicht verglichen", "pending");
+  if (dupes) {
+    const n = dupes.groups.length;
+    set("dupes", n ? `${n} ${n === 1 ? "Lied" : "Lieder"} doppelt` : "Keine Duplikate", n ? "missing" : "covered");
+  } else set("dupes", "Noch nicht gesucht", "pending");
+  const c = $("#nav-sync-count");
+  c.hidden = !(known && todo); c.textContent = todo;
+  c.title = `${todo} offene Punkte beim Synchronisieren`;
+}
 
 /* ---------------- Liederliste ---------------- */
 let songs = [], missing = [], filter = "all", selected = null;
@@ -1053,6 +1338,10 @@ function ftDraft() { try { return JSON.parse(store.get("freetext") || "{}") || {
 function setEditMode(song) {
   ftEdit = song ? {id: song.id, title: song.title} : null;
   $("#ft-head").textContent = song ? `Lied bearbeiten: ${song.title}` : "Lied als Freitext erfassen";
+  $("#new-title").textContent = song ? "Lied bearbeiten" : "Neues Lied";
+  $("#new-lead").textContent = song ? "Text und Aufbau ändern – die Vorschau rechts zeigt, wie das Lied gespeichert wird."
+    : "Lieder aus Dateien übernehmen oder den Liedtext direkt eingeben.";
+  $("#new-switch").hidden = !!song;
   $("#ft-lead").hidden = !!song;
   $("#ft-save").textContent = song ? "Änderungen speichern" : "Lied speichern";
   $("#ft-clear").hidden = !!song;
@@ -1668,10 +1957,9 @@ $("#x-start").onclick = async () => {
       body: JSON.stringify({ids: ids.length === songs.length ? null : ids, style, includeJson: $("#x-json").checked})});
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
     const blob = await res.blob();
-    const name = (res.headers.get("Content-Disposition") || "").match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = name ? decodeURIComponent(name[1]) : "ProPresenter-Lieder.zip";
+    a.download = dispositionName(res, "ProPresenter-Lieder.zip");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     const failed = Number(res.headers.get("X-Export-Failed") || 0);
@@ -1702,15 +1990,25 @@ const isoDay = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOS
 function renderCtBox() {
   renderCtPill();
   const box = $("#ct-box");
-  box.hidden = ctState.loggedIn;
-  box.innerHTML = ctState.loggedIn ? "" : `<div class="notice warn" style="margin:0">Nicht bei ChurchTools angemeldet.
-    <a href="#" data-goto="settings">Zu den Einstellungen</a></div>`;
+  box.hidden = true; box.innerHTML = "";
+  if (!plan) renderPlanEmpty();
+  updatePipe();
 }
+
+// Leerzustand des Ablaufplans: noch nicht angemeldet bzw. noch kein Termin gewählt
+function renderPlanEmpty() {
+  $("#plan-list").innerHTML = ctState.loggedIn
+    ? `<li style="display:block;border:0"><div class="empty-state"><b>Termin wählen</b><p>Links einen Gottesdienst auswählen. Der Ablaufplan erscheint hier.</p></div></li>`
+    : `<li style="display:block;border:0"><div class="empty-state">${EMPTY_ICON}<b>Nicht bei ChurchTools angemeldet</b>
+        <p>Für den Ablaufplan braucht SongBridge Zugriff auf ChurchTools. Die Anmeldung dauert eine Minute.</p>
+        <button class="btn" data-goto="settings">Zu den Einstellungen</button></div></li>`;
+}
+const EMPTY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
 
 function renderCtPill() {
   const pill = $("#ct-pill");
   pill.classList.toggle("on", ctState.loggedIn);
-  pill.querySelector("span").textContent = ctState.loggedIn ? `ChurchTools: ${ctState.user}` : "ChurchTools: nicht angemeldet";
+  pill.querySelector("em").textContent = ctState.loggedIn ? ctState.user : "nicht angemeldet";
   pill.title = ctState.loggedIn ? `Angemeldet bei ${ctState.url}` : "Bei ChurchTools anmelden (Einstellungen)";
 }
 
@@ -1821,15 +2119,16 @@ function renderPlan() {
     const auto = r.auto ? ' <span class="badge info" title="Automatisch eingefügt">auto</span>' : "";
     if (r.type === "macro") {
       const m = r.macro || {};
-      body = `<div class="ttl"><span>⚡ Makro „${esc(m.name || r.title)}“</span>${auto}</div>
+      body = `<div class="ttl"><span>Makro „${esc(m.name || r.title)}“</span>${auto}</div>
         <div class="sub">eigene Folie ${r.position === "after" ? "nach" : "vor"} „${esc(r.target || "")}“ – löst das Makro aus</div>`;
     } else if (r.type === "media") {
       const md = r.media || {};
       const what = md.source === "silence" ? `ein zufälliges von ${md.count || 0} ${md.count === 1 ? "Bild" : "Bildern"} aus dem Stille-Ordner`
         : md.kind === "slides" ? "Präsentation → Bilder"
+        : md.kind === "pro" ? "ProPresenter-Präsentation (fehlende Schriften werden ersetzt)"
         : md.kind === "pdf" ? (r.include ? "PDF → eine Folie je Seite" : "PDF – zum Umwandeln anhaken (sonst nur als Hinweis am Ende)")
         : {image: "Bild", video: "Video", audio: "Audio"}[md.kind] || "Datei";
-      body = `<div class="ttl"><span>${md.source === "silence" ? "◐" : "📎"} ${esc(r.title)}</span>${auto}</div>
+      body = `<div class="ttl"><span>${esc(r.title)}</span>${auto}</div>
         <div class="sub">${esc(what)}${md.source === "ct" ? " · aus ChurchTools" : ""}</div>
         ${r.error ? `<div class="match"><span class="badge danger">${esc(r.error)}</span>${md.source === "silence" ? ' <a href="#" class="linkbtn" data-goto="settings">Einstellungen</a>' : ""}</div>` : ""}`;
     } else if (r.type === "song") {
@@ -1844,7 +2143,7 @@ function renderPlan() {
       }[st];
       const alts = (r.manual ? [] : (r.match.candidates || [])).slice(0, 3)
         .map(c => `<button class="linkbtn" data-alt="${i}" data-rel="${esc(c.rel)}">${esc(c.library)} / ${esc(c.name)}</button>`).join(" ");
-      const tech = r.tech_note ? `<div class="sub" title="${plSettings.embed_songs ? "Kommt in die Notizen des Liedes" : "Nur mit „Lieder in die Playlist-Datei packen“ in den Lied-Notizen"}">🔧 Technik: ${esc(r.tech_note).slice(0, 200)}${plSettings.embed_songs ? "" : ' <span class="muted">(nur mit „Lieder in die Playlist-Datei packen“)</span>'}</div>` : "";
+      const tech = r.tech_note ? `<div class="sub" title="${plSettings.embed_songs ? "Kommt in die Notizen des Liedes" : "Nur mit „Lieder in die Playlist-Datei packen“ in den Lied-Notizen"}">Technik: ${esc(r.tech_note).slice(0, 200)}${plSettings.embed_songs ? "" : ' <span class="muted">(nur mit „Lieder in die Playlist-Datei packen“)</span>'}</div>` : "";
       body = `<div class="ttl"><span>♪ ${esc(r.title)}</span>${r.song.arrangement ? `<span class="badge">${esc(r.song.arrangement)}</span>` : ""}${auto}</div>
         ${sub ? `<div class="sub">${sub}</div>` : ""}${tech}
         <div class="match">${chip}<button class="linkbtn" data-pick="${i}">ändern</button>
@@ -1855,7 +2154,7 @@ function renderPlan() {
       body = `<div class="ttl"><i class="sw" style="background:${color(r)}"></i><span>${esc(r.title) || '<span class="muted">(ohne Titel)</span>'}</span></div>
         ${sub || r.note ? `<div class="sub">${sub}${sub && r.note ? " · " : ""}${esc(r.note).slice(0, 160)}</div>` : ""}
         ${(macrosOn ? r.macros || [] : []).map((m, j) => `<label class="macro-chip${m.on ? "" : " off"}" title="Makro an der Kopfzeile auslösen">
-          <input type="checkbox" data-mac="${i}:${j}" ${m.on ? "checked" : ""}>⚡ ${esc(m.name)}</label>`).join("")}`;
+          <input type="checkbox" data-mac="${i}:${j}" ${m.on ? "checked" : ""}>${esc(m.name)}</label>`).join("")}`;
     }
     return `<li class="${r.type}${r.include ? "" : " off"}"><input type="checkbox" data-inc="${i}" ${r.include ? "checked" : ""} title="In die Playlist übernehmen">
       <span class="time">${esc(r.start || "")}</span><div style="min-width:0">${body}</div></li>`;
@@ -2041,7 +2340,7 @@ $("#pl-start").onclick = async () => {
   const btn = $("#pl-start");
   btn.disabled = true;
   const slow = plan.rows.some(r => r.include && r.type === "media" && r.media && r.media.source === "ct");
-  $("#pl-msg").innerHTML = slow ? '<div class="muted" style="font-size:13px">Dateien werden aus ChurchTools geladen (Präsentationen werden in Bilder umgewandelt) …</div>' : "";
+  $("#pl-msg").innerHTML = slow ? '<div class="muted" style="font-size:13px;margin-top:8px">Dateien werden aus ChurchTools geladen (Präsentationen werden in Bilder umgewandelt) …</div>' : "";
   try {
     const res = await fetch("/api/playlist", {method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({name: $("#pl-name").value, settings: plSettings,
@@ -2049,18 +2348,17 @@ $("#pl-start").onclick = async () => {
           macros: r.macros || [], macro: r.macro || null, tech_note: r.tech_note || ""}))})});
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
     const blob = await res.blob();
-    const m = (res.headers.get("Content-Disposition") || "").match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)/i);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = m ? decodeURIComponent(m[1] || m[2]) : "Ablaufplan.proPlaylist";
+    a.download = dispositionName(res, "Ablaufplan.proPlaylist");
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     let notes = [];
     try { notes = JSON.parse(decodeURIComponent(res.headers.get("X-Playlist-Notes") || "[]")); } catch {}
-    $("#pl-msg").innerHTML = `<div class="notice ${notes.length ? "warn" : "ok"}">Fertig: ${esc(a.download)} (${res.headers.get("X-Playlist-Items")} Einträge).
-      ${notes.length ? `<ul style="margin:6px 0 0;padding-left:18px">${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}</div>`;
+    $("#pl-msg").innerHTML = `<div class="notice ok" style="margin-top:12px">Fertig: <b>${esc(a.download)}</b> (${esc(res.headers.get("X-Playlist-Items"))} Einträge).</div>
+      ${notes.length ? `<div class="notice"><b>Hinweise (${notes.length})</b><ul>${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul></div>` : ""}`;
   } catch (err) {
-    $("#pl-msg").innerHTML = `<div class="notice error">${esc(err.message)}</div>`;
+    $("#pl-msg").innerHTML = `<div class="notice error" style="margin-top:12px">${esc(err.message)}</div>`;
   } finally {
     btn.disabled = false;
   }
@@ -2083,7 +2381,7 @@ async function openPlanTab() {
 async function refreshCtStatus() { ctState = await api("/api/ct/status"); renderCtBox(); return ctState; }
 
 /* ---------------- ChurchTools: Lieder-Import ---------------- */
-let logNext = 0, polling = false;
+let logNext = 0, polling = false, lastImport = null;
 let syncPlan = null, syncSel = new Set(), syncDel = new Set(), syncFilter = "todo";
 const SYNC_KINDS = {
   todo: ["Zu laden", "info", it => it.status === "new" || it.status === "changed"],
@@ -2096,7 +2394,11 @@ const SYNC_KINDS = {
 
 function renderImportLogin() {
   $("#i-login").innerHTML = ctState.loggedIn ? "" :
-    `<div class="notice warn">Nicht bei ChurchTools angemeldet. <a href="#" data-goto="settings">Zu den Einstellungen</a></div>`;
+    `<div class="panel empty-state" style="margin-bottom:14px">${EMPTY_ICON}<b>Nicht bei ChurchTools angemeldet</b>
+      <p>Zum Abgleich braucht SongBridge Zugriff auf ChurchTools. Melde dich einmal in den Einstellungen an.</p>
+      <button class="btn" data-goto="settings">Zu den Einstellungen</button></div>`;
+  $("#i-stats").hidden = $("#tab-import .sync-grid").hidden = !ctState.loggedIn;
+  updatePipe();
   $("#i-check").disabled = !ctState.loggedIn;
 }
 
@@ -2136,6 +2438,7 @@ function syncRows() {
 
 function renderSync() {
   if (!syncPlan) return;
+  $("#tab-import").classList.add("has-data"); updatePipe();
   const c = syncPlan.counts;
   const n = {todo: c.new + c.changed, new: c.new, changed: c.changed, unchanged: c.unchanged + c.unknown, missing: c.missing, removed: c.removed};
   $("#i-stats").innerHTML = Object.entries(SYNC_KINDS).map(([k, [label, cls]]) =>
@@ -2152,7 +2455,7 @@ function renderSync() {
       <div><div class="ttl">${esc(r.title)}${r.arrangement ? ` <span class="badge">${esc(r.arrangement)}</span>` : ""}</div>
         ${r.sub ? `<div class="sub">${esc(r.sub)}</div>` : ""}</div>
       <div>${badge[r.kind] || ""}${r.link ? ` <a class="linkbtn" href="${esc(r.link)}" target="_blank" rel="noopener">öffnen</a>` : ""}</div></li>`;
-  }).join("") || `<li class="empty-row">${syncFilter === "todo" ? "Alles aktuell – es gibt nichts Neues in ChurchTools. 🎉" : "Keine Einträge."}</li>`;
+  }).join("") || `<li class="empty-row">${syncFilter === "todo" ? "Alles aktuell – es gibt nichts Neues in ChurchTools." : "Keine Einträge."}</li>`;
   const dl = syncSel.size, del = syncDel.size;
   $("#i-start").disabled = !(dl || del) || job.running;
   $("#i-start").textContent = dl || del
@@ -2252,6 +2555,7 @@ async function poll() {
 function renderSummary(s) {
   const el = $("#i-summary");
   if (!s) { el.innerHTML = ""; return; }
+  lastImport = s; updatePipe();
   if (s.error) { el.innerHTML = `<div class="notice error">${esc(s.error)}</div>`; return; }
   $("#i-bar").style.width = "100%";
   el.innerHTML = `<div class="notice ${s.failed.length ? "warn" : "ok"}">
@@ -2274,7 +2578,7 @@ const DIFF_KINDS = {
   pp_only: ["Nur in ProPresenter", "", r => r.status === "pp_only"],
 };
 
-async function openDiffTab() { if (diffStale) await loadDiff(); }
+async function openDiffTab() { $("#tab-ppdiff").classList.add("has-data"); if (diffStale) await loadDiff(); }
 
 async function loadDiff() {
   diffStale = false;
@@ -2306,6 +2610,7 @@ function diffRows() {
 
 function renderDiff() {
   if (!diffData) return;
+  $("#tab-ppdiff").classList.add("has-data"); updatePipe();
   const all = diffData.rows;
   $("#d-stats").innerHTML = Object.entries(DIFF_KINDS).map(([k, [label, cls, fn]]) =>
     `<button class="stat ${cls} ${k === diffFilter ? "active" : ""}" data-f="${k}"><b>${all.filter(fn).length}</b><span>${label}</span></button>`).join("");
@@ -2330,7 +2635,7 @@ function renderDiff() {
     return `<li><span>${selectable ? `<input type="checkbox" data-id="${esc(r.id)}" ${diffSel.has(r.id) ? "checked" : ""}>` : ""}</span>
       <div style="min-width:0"><div class="ttl">${esc(r.title)}</div><div class="sub">${sub}</div>${diff}</div>
       <div>${badge[r.status]}</div></li>`;
-  }).join("") || `<li class="empty-row">${diffFilter === "todo" ? "Alles abgeglichen – ProPresenter ist auf dem Stand der Liederdatenbank. 🎉" : "Keine Einträge."}</li>`;
+  }).join("") || `<li class="empty-row">${diffFilter === "todo" ? "Alles abgeglichen – ProPresenter ist auf dem Stand der Liederdatenbank." : "Keine Einträge."}</li>`;
   renderDiffButtons();
 }
 
@@ -2403,7 +2708,7 @@ $("#d-zip").onclick = async () => {
 /* ---------------- ProPresenter: Duplikate ---------------- */
 let dupes = null, duSel = new Set(), duStale = true;
 
-async function openDupesTab() { if (duStale) await loadDupes(); }
+async function openDupesTab() { $("#tab-dupes").classList.add("has-data"); if (duStale) await loadDupes(); }
 
 async function loadDupes() {
   duStale = false;
@@ -2485,6 +2790,7 @@ const DUPE_STATUS = {
 
 function renderDupes() {
   if (!dupes) return;
+  $("#tab-dupes").classList.add("has-data"); updatePipe();
   const all = dupes.groups, extra = all.reduce((n, g) => n + g.files.length - 1, 0);
   const files = all.flatMap(g => g.files.filter(f => !f.keep));
   const nIdent = files.filter(f => f.status === "identical").length, nText = files.filter(f => f.status === "text").length;
@@ -2508,7 +2814,7 @@ function renderDupes() {
             : sbsHtml(keep, f)}</div>
         <div>${f.keep ? '<span class="badge covered" title="Vorschlag: diese Datei behalten">behalten</span>' : DUPE_STATUS[f.status] || ""}</div>
       </div>`).join("")}</div>`;
-  }).join("") || `<p class="muted" style="padding:24px;text-align:center">${all.length ? "Keine Treffer für den Filter." : "Keine Duplikate gefunden. 🎉"}</p>`;
+  }).join("") || `<p class="muted" style="padding:24px;text-align:center">${all.length ? "Keine Treffer für den Filter." : "Keine Duplikate gefunden."}</p>`;
   renderDupeButtons();
 }
 
@@ -2630,7 +2936,7 @@ async function ctLogin() {
     ctState = await api("/api/ct/login", {method: "POST", body});
     appSettings = await api("/api/settings");
     renderCtBox(); renderSettingsCt();
-    $("#s-ct").insertAdjacentHTML("beforeend", '<div class="notice ok">Erfolgreich angemeldet. Weiter zu <a href="#" data-goto="plan">Ablaufplänen</a> oder zum <a href="#" data-goto="import">Lieder-Import</a>.</div>');
+    $("#s-ct").insertAdjacentHTML("beforeend", '<div class="notice ok">Erfolgreich angemeldet. Weiter zu <a href="#" data-goto="plan">Ablaufplänen</a> oder zum <a href="#" data-goto="import">Synchronisieren</a>.</div>');
   } catch (err) {
     $("#ct-msg").innerHTML = `<div class="notice error">${esc(err.message)}</div>`;
     if (/Zwei-Faktor/.test(err.message)) $("#ct-totp").focus();
@@ -2711,13 +3017,246 @@ $("#s-up-auto").onchange = async () => {
   renderUpdate();
 };
 
+/* ---------------- Werkzeuge ---------------- */
+// Das Backend dazu kommt getrennt; fehlt ein Endpunkt, steht dort „noch nicht verfügbar“ statt eines Fehlers.
+const NA_TEXT = "Noch nicht verfügbar – diese Programmversion enthält das Werkzeug noch nicht.";
+const toolFail = (el, err) => {
+  const na = err && (err.status === 404 || err.status === 405 || err.status === 501);
+  el.innerHTML = `<div class="notice ${na ? "" : "error"}">${esc(na ? NA_TEXT : err.message || String(err))}</div>`;
+};
+const spinner = text => `<div class="muted"><span class="spin"></span>${esc(text)}</div>`;
+
+// Dateiname aus Content-Disposition: filename* (UTF-8, mit Umlauten) vor dem ASCII-Ersatz filename=
+function dispositionName(res, fallback) {
+  const h = res.headers.get("Content-Disposition") || "";
+  const star = h.match(/filename\*=UTF-8''([^;]+)/i);
+  if (star) { try { return decodeURIComponent(star[1]); } catch {} }
+  const plain = h.match(/filename="?([^";]+)/i);
+  return plain ? plain[1] : fallback;
+}
+// Datei aus einer fetch-Antwort speichern; Dateiname aus Content-Disposition
+async function saveResponse(res, fallback) {
+  const blob = await res.blob();
+  const name = dispositionName(res, fallback);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return name;
+}
+async function errorOf(res) {
+  const data = await res.json().catch(() => ({}));
+  return Object.assign(new Error(data.error || `HTTP ${res.status}`), {status: res.status});
+}
+// Dropzone mit Klick und Drag & Drop an ein <input type=file> binden
+function bindDrop(zone, input, onFiles) {
+  input.onchange = () => { if (input.files.length) onFiles([...input.files]); };
+  ["dragenter", "dragover"].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.remove("over"); }));
+  zone.addEventListener("drop", e => { if (e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]); });
+}
+
+let toolInfo = null, toolsInit = false;
+async function openToolsTab() {
+  if (!toolsInit) return;
+  try { toolInfo = await api("/api/tools/info"); } catch { toolInfo = null; }
+  renderToolInfo();
+  loadFonts();
+}
+function renderToolInfo() {
+  const yt = $("#tc-yt"), i = toolInfo;
+  $("#yt-hint").textContent = "Nur Videos verwenden, für die ihr die Rechte habt (z. B. eigene Inhalte oder CCLI-/Video-Lizenz).";
+  yt.classList.toggle("off", !i || !i.ytdlp);
+  $("#yt-go").disabled = !i || !i.ytdlp;
+  $("#yt-url").disabled = !i || !i.ytdlp;
+  if (!i) $("#yt-res").innerHTML = `<div class="notice">${esc(NA_TEXT)}</div>`;
+  else if (!i.ytdlp) $("#yt-res").innerHTML = '<div class="notice warn">Das Programm „yt-dlp“ fehlt auf diesem Computer – ohne es kann kein Video geladen werden.</div>';
+  else if (!$("#yt-res").querySelector(".dl-bar, .notice.ok, .notice.error")) $("#yt-res").innerHTML = "";
+  if (i && i.ytdlp && !i.ffmpeg) $("#yt-hint").textContent += " Ohne ffmpeg sind höchstens 720p möglich.";
+  const hint = [];
+  if (i && !i.soffice) hint.push("PowerPoint- und Keynote-Dateien brauchen LibreOffice auf diesem Computer; PDFs gehen auch ohne.");
+  $("#tl-hint").textContent = hint.join(" ");
+}
+
+/* --- PDF / PowerPoint -> Bilder --- */
+let tlFile = null;
+function pickSlideFile(files) {
+  tlFile = files[0];
+  $("#tl-drop-text").innerHTML = `<b>${esc(tlFile.name)}</b> · ${(tlFile.size / 1048576).toFixed(1)} MB`;
+  $("#tl-go").disabled = false; $("#tl-res").innerHTML = "";
+}
+async function runSlides() {
+  if (!tlFile) return;
+  const btn = $("#tl-go"); btn.disabled = true;
+  $("#tl-res").innerHTML = spinner("Wird umgewandelt – das kann bei großen Dateien eine Weile dauern …");
+  try {
+    const fd = new FormData();
+    fd.append("file", tlFile); fd.append("output", $("#tl-out").value);
+    const res = await fetch("/api/tools/slides", {method: "POST", body: fd});
+    if (!res.ok) throw await errorOf(res);
+    const name = await saveResponse(res, tlFile.name.replace(/\.[^.]+$/, "") + ($("#tl-out").value === "pro" ? ".pro" : ".zip"));
+    $("#tl-res").innerHTML = `<div class="notice ok">Fertig: <b>${esc(name)}</b> wurde heruntergeladen.</div>`;
+  } catch (err) { toolFail($("#tl-res"), err); }
+  btn.disabled = false;
+}
+
+/* --- YouTube --- */
+let ytTimer = null;
+function renderYt(job, id) {
+  const el = $("#yt-res");
+  if (job.status === "error") { el.innerHTML = `<div class="notice error">${esc(job.error || "Der Download ist fehlgeschlagen.")}</div>`; return; }
+  const pct = Math.max(0, Math.min(100, Math.round(job.progress || 0)));
+  if (job.status === "done") {
+    el.innerHTML = `<div class="dl-bar"><div class="dl-meta"><b>${esc(job.title || job.filename || "Fertig")}</b><span>fertig</span></div>
+        <div class="progress"><div style="width:100%"></div></div></div>
+      <div class="btn-row"><a class="btn" href="/api/tools/youtube/${encodeURIComponent(id)}/file" download>Herunterladen</a>
+        <button class="btn" id="yt-reveal">Im Ordner zeigen</button><span class="muted" id="yt-reveal-msg" style="font-size:12px"></span></div>`;
+    $("#yt-reveal").onclick = async () => {
+      try { await api(`/api/tools/youtube/${encodeURIComponent(id)}/reveal`, {method: "POST", body: {}}); $("#yt-reveal-msg").textContent = ""; }
+      catch (err) { $("#yt-reveal-msg").textContent = err.status === 404 || err.status === 405 ? "Nicht verfügbar." : err.message; }
+    };
+    return;
+  }
+  const extra = [job.speed, job.eta ? `noch ${job.eta}` : ""].filter(Boolean).join(" · ");
+  el.innerHTML = `<div class="dl-bar"><div class="dl-meta"><b>${esc(job.title || (job.status === "queued" ? "Wartet …" : "Wird geladen …"))}</b><span>${pct} %${extra ? " · " + esc(extra) : ""}</span></div>
+    <div class="progress"><div style="width:${pct}%"></div></div></div>`;
+}
+async function runYoutube() {
+  const url = $("#yt-url").value.trim();
+  if (!url) { $("#yt-res").innerHTML = '<div class="notice warn">Bitte zuerst die Video-Adresse einfügen.</div>'; return; }
+  clearInterval(ytTimer);
+  $("#yt-go").disabled = true;
+  $("#yt-res").innerHTML = spinner("Wird gestartet …");
+  try {
+    const {jobId} = await api("/api/tools/youtube", {method: "POST", body: {url, mode: $("#yt-mode").value, quality: $("#yt-q").value}});
+    const tick = async () => {
+      try {
+        const job = await api("/api/tools/youtube/" + encodeURIComponent(jobId));
+        renderYt(job, jobId);
+        if (job.status === "done" || job.status === "error") { clearInterval(ytTimer); $("#yt-go").disabled = false; }
+      } catch (err) { clearInterval(ytTimer); $("#yt-go").disabled = false; toolFail($("#yt-res"), err); }
+    };
+    ytTimer = setInterval(tick, 1000); tick();
+  } catch (err) { toolFail($("#yt-res"), err); $("#yt-go").disabled = false; }
+}
+
+/* --- Schriften --- */
+let fontInfo = null, fontScan = null;
+async function loadFonts() {
+  try {
+    fontInfo = await api("/api/fonts");
+    $("#fn-auto").checked = !!fontInfo.settings.auto_replace;
+    $("#fn-count").textContent = `· ${fontInfo.installedCount} Schriften installiert`;
+    $("#fn-auto").disabled = $("#fn-scan").disabled = false;
+    $("#tc-fonts").classList.remove("off");
+  } catch (err) {
+    fontInfo = null;
+    $("#tc-fonts").classList.add("off");
+    $("#fn-count").textContent = "";
+    $("#fn-res").innerHTML = `<div class="notice">${esc(err.status === 404 || err.status === 405 ? NA_TEXT : err.message)}</div>`;
+  }
+}
+const saveFontSettings = body => api("/api/fonts/settings", {method: "PUT", body});
+
+function renderFontTable() {
+  const box = $("#fn-table");
+  if (!fontScan) { box.innerHTML = ""; return; }
+  const rows = fontScan.fonts.slice().sort((a, b) => a.installed - b.installed || a.name.localeCompare(b.name, "de"));
+  const missingN = rows.filter(f => !f.installed).length;
+  $("#fn-fix").disabled = !missingN;
+  const installed = (fontInfo ? fontInfo.installed : []).slice().sort((a, b) => a.localeCompare(b, "de"));
+  const overrides = fontInfo ? fontInfo.settings.overrides || {} : {};
+  if (!rows.length) { box.innerHTML = '<div class="notice">In der Bibliothek wurden keine Schriften gefunden.</div>'; return; }
+  box.innerHTML = `<div class="font-table-wrap"><table class="font-table"><thead><tr><th>Schrift</th><th>Status</th><th>Ersatz</th><th>Verwendet</th></tr></thead><tbody>${rows.map((f, i) => {
+    let repl = "–";
+    if (!f.installed) {
+      const cur = overrides[f.name] || f.replacement || "";
+      const opts = (cur && !installed.includes(cur) ? [cur] : []).concat(installed);
+      repl = `<select data-i="${i}" aria-label="Ersatz für ${esc(f.name)}">${opts.map(o => `<option ${o === cur ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>
+        <span class="prev" style="font-family:'${esc(cur)}',sans-serif">Aa Lied</span>${f.reason ? `<div class="muted" style="font-size:11px;margin-top:2px">${esc(f.reason)}</div>` : ""}`;
+    }
+    const docs = (f.docs || []).join(", ");
+    return `<tr><td>${esc(f.name)}</td><td>${f.installed ? '<span class="badge covered">installiert</span>' : '<span class="badge missing">fehlt</span>'}</td>
+      <td>${repl}</td><td title="${esc(docs)}">${f.count} ${f.count === 1 ? "Präsentation" : "Präsentationen"}</td></tr>`;
+  }).join("")}</tbody></table></div>
+  <p class="tool-hint" style="margin-top:8px">${fontScan.files != null ? `${fontScan.files} Dateien geprüft. ` : ""}${missingN ? `${missingN} ${missingN === 1 ? "Schrift fehlt" : "Schriften fehlen"}.` : "Alle verwendeten Schriften sind installiert."}</p>`;
+  box.querySelectorAll("select[data-i]").forEach(sel => sel.onchange = async () => {
+    const f = rows[sel.dataset.i];
+    overrides[f.name] = sel.value;
+    sel.nextElementSibling.style.fontFamily = `'${sel.value}',sans-serif`;
+    try { await saveFontSettings({overrides}); if (fontInfo) fontInfo.settings.overrides = overrides; }
+    catch (err) { toolFail($("#fn-res"), err); }
+  });
+}
+
+$("#fn-auto").onchange = async () => {
+  try { await saveFontSettings({auto_replace: $("#fn-auto").checked}); }
+  catch (err) { $("#fn-auto").checked = !$("#fn-auto").checked; toolFail($("#fn-res"), err); }
+};
+$("#fn-scan").onclick = async () => {
+  const btn = $("#fn-scan"); btn.disabled = true;
+  $("#fn-res").innerHTML = spinner("Bibliothek wird geprüft …");
+  try {
+    fontScan = await api("/api/fonts/scan", {method: "POST", body: {}});
+    $("#fn-res").innerHTML = "";
+    renderFontTable();
+  } catch (err) { toolFail($("#fn-res"), err); }
+  btn.disabled = false;
+};
+$("#fn-fix").onclick = async () => {
+  const btn = $("#fn-fix");
+  if (!btn.classList.contains("armed")) {  // erst bestätigen lassen
+    btn.classList.add("armed"); btn.textContent = "Wirklich ersetzen?";
+    setTimeout(() => { btn.classList.remove("armed"); btn.textContent = "Fehlende in der Bibliothek ersetzen"; }, 4000);
+    return;
+  }
+  btn.classList.remove("armed"); btn.textContent = "Fehlende in der Bibliothek ersetzen"; btn.disabled = true;
+  $("#fn-res").innerHTML = spinner("Schriften werden ersetzt …");
+  try {
+    const r = await api("/api/fonts/fix", {method: "POST", body: {fonts: null}});
+    const reps = Array.isArray(r.replacements) ? r.replacements.map(x => typeof x === "string" ? x : `${x.from || x.name} → ${x.to || x.replacement}`)
+      : Object.entries(r.replacements || {}).map(([a, b]) => `${a} → ${b}`);
+    $("#fn-res").innerHTML = `<div class="notice ok"><b>${r.changed} ${r.changed === 1 ? "Präsentation" : "Präsentationen"} geändert.</b>
+      ${reps.length ? `<ul>${reps.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      ${r.backup ? `<div style="margin-top:6px">Sicherung der Originale: <code>${esc(r.backup)}</code></div>` : ""}</div>`;
+    $("#fn-scan").click();
+  } catch (err) { toolFail($("#fn-res"), err); btn.disabled = false; }
+};
+async function repairFontFile(files) {
+  const f = files[0], out = $("#fn-file-res");
+  out.innerHTML = spinner(`${f.name} wird repariert …`);
+  try {
+    const fd = new FormData(); fd.append("file", f);
+    const res = await fetch("/api/fonts/convert", {method: "POST", body: fd});
+    if (!res.ok) throw await errorOf(res);
+    let list = [];
+    try { list = JSON.parse(decodeURIComponent(res.headers.get("X-Font-Replacements") || "[]")); } catch {}
+    const name = await saveResponse(res, f.name);
+    out.innerHTML = `<div class="notice ok">Fertig: <b>${esc(name)}</b> wurde heruntergeladen.
+      ${list.length ? `<ul>${list.map(x => `<li>${esc(x.from)} → ${esc(x.to)}${x.count ? ` (${x.count}×)` : ""}${x.reason ? ` – ${esc(x.reason)}` : ""}</li>`).join("")}</ul>` : "<div>Es mussten keine Schriften ersetzt werden.</div>"}</div>`;
+  } catch (err) { toolFail(out, err); }
+  $("#fn-file").value = "";
+}
+
+function initTools() {
+  toolsInit = true;
+  bindDrop($("#tl-drop"), $("#tl-file"), pickSlideFile);
+  bindDrop($("#fn-drop"), $("#fn-file"), repairFontFile);
+  $("#tl-go").onclick = runSlides;
+  $("#yt-go").onclick = runYoutube;
+  $("#yt-url").onkeydown = e => { if (e.key === "Enter") runYoutube(); };
+  if (!$("#tab-tools").hidden) openToolsTab();
+}
+
 /* ---------------- Start ---------------- */
 (async () => {
   await initExport();
   const tab = store.get("tab");
   await loadSongs();
-  refreshCtStatus().catch(() => {});
-  showTab(tab && document.getElementById("tab-" + tab) ? tab : "songs");
+  const status = refreshCtStatus().catch(() => {});
+  if (!(tab && document.getElementById("tab-" + tab))) await Promise.race([status, new Promise(r => setTimeout(r, 1500))]);
+  showTab(tab && document.getElementById("tab-" + tab) ? tab : defaultView());
+  initTools();
   poll();  // falls noch ein Import läuft
   refreshUpdate();
   setInterval(refreshUpdate, 30 * 60 * 1000);

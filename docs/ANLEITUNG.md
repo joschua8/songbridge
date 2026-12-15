@@ -58,11 +58,11 @@ Anmelden nur mit einem gespeicherten Login-Token.
 
 ## Lieder ohne ChurchTools hinzufügen
 
-Unter **Lieder → Hochladen** Dateien aus CCLI SongSelect (`.usr` oder `.txt`) oder SongBeamer-Dateien
+Unter **Lieder → Neues Lied → Datei hochladen** Dateien aus CCLI SongSelect (`.usr` oder `.txt`) oder SongBeamer-Dateien
 (`.sng`) hineinziehen. Gibt es ein Lied mit gleichem Titel schon, fragt SongBridge nach: ersetzen
 (das alte Lied wird in `backup/ersetzt/` gesichert), als Kopie speichern oder überspringen.
 
-Ohne Datei geht es über **Lieder → Freitext**: Titel und Liedtext eintragen. Wichtig für die richtige
+Ohne Datei geht es über **Lieder → Neues Lied → Text eingeben**: Titel und Liedtext eintragen. Wichtig für die richtige
 Aufteilung: Leerzeile zwischen den Abschnitten, der Name des Abschnitts (`Strophe 1`, `Refrain`,
 `Bridge` …) allein in der ersten Zeile, Wiederholungen nur als Name (z. B. `Refrain`) statt den Text
 noch einmal zu tippen. Eine Zeile nur mit `--` beginnt innerhalb eines Abschnitts eine neue Folie.
@@ -85,7 +85,7 @@ ersten Bearbeiten unter `backup/originale/` gesichert).
 
 ## Folienumbruch beim Export
 
-Unter **ProPresenter → Export & Formatierung → Folie → Folienumbruch** legst du fest, wie der Liedtext auf
+Unter **Lieder → Formatierung & Export → Folie → Folienumbruch** legst du fest, wie der Liedtext auf
 Folien verteilt wird:
 
 - **Zeilenzahl:** Jeder Abschnitt wird auf Folien mit höchstens „Zeilen pro Folie“ Zeilen verteilt.
@@ -121,7 +121,7 @@ Export per Häkchen ab- oder anwählen.
 
 ## Duplikate in ProPresenter finden
 
-**ProPresenter → Duplikate** zeigt Lieder, die in der ProPresenter-Lieder-Bibliothek mehrfach vorhanden sind:
+**Abgleich → Synchronisieren → ③ Duplikate** zeigt Lieder, die in der ProPresenter-Lieder-Bibliothek mehrfach vorhanden sind:
 gleicher Name (auch „Lied (2)“, „Lied - Kopie“, „Lied copy“) oder gleicher Liedtext unter anderem Namen. Mit
 „Alle Bibliotheken durchsuchen“ werden alle Bibliotheken einbezogen.
 
@@ -143,7 +143,7 @@ die in ProPresenter unter einem anderen Namen, aber mit gleichem Text liegen.
 
 ## Textformatierung
 
-Unter **ProPresenter → Export & Formatierung** gibt es neben Schrift, Größe und Farbe auch **Kontur** (an/aus,
+Unter **Lieder → Formatierung & Export** gibt es neben Schrift, Größe und Farbe auch **Kontur** (an/aus,
 Stärke, Farbe), **Schatten** (Farbe, Unschärfe, Abstand, Deckkraft) und **Abstände** (Zeichen- und Zeilenabstand).
 Die Vorschau zeigt das sofort; vorhandene Präsentationen ändern sich erst nach erneutem Export (der Abgleich vergleicht nur den Text, nicht die Formatierung).
 
@@ -179,5 +179,20 @@ Beim Öffnen fragt ProPresenter dann, ob vorhandene Präsentationen ersetzt werd
 Unter macOS bleibt das Häkchen aus – dort reicht der Verweis auf die Bibliothek.
 
 Fragt ProPresenter unter Windows nach einer **Ersatzschrift**, sind die Lieder in einer Schrift formatiert, die es
-unter Windows nicht gibt (z. B. Helvetica). Wähle unter **ProPresenter → Export & Formatierung** eine Schrift mit
+unter Windows nicht gibt (z. B. Helvetica). Wähle unter **Lieder → Formatierung & Export** eine Schrift mit
 dem Zusatz „(auch Windows)“, z. B. Arial, exportiere die Lieder neu und ersetze sie in der ProPresenter-Bibliothek.
+
+## Werkzeuge (Medien & Schriften)
+
+Unter **Werkzeuge → Medien & Schriften** gibt es Helfer, die du jederzeit selbst ausführen kannst:
+
+| Werkzeug | Was es macht |
+|---|---|
+| **PDF / PowerPoint → Bilder** | Datei hineinziehen → als ZIP mit Bildern oder direkt als ProPresenter-Präsentation (`.pro`). PowerPoint/Keynote brauchen LibreOffice. |
+| **Video von YouTube laden** | Adresse einfügen → Video oder nur Ton wird in den Ordner `Downloads` im SongBridge-Datenordner geladen. Nur Videos verwenden, für die ihr die Rechte habt. Ohne ffmpeg höchstens 720p. |
+| **Schriften prüfen & ersetzen** | Zeigt, welche Schriften die ProPresenter-Bibliothek benutzt und welche auf diesem Computer fehlen – mit vorgeschlagener, möglichst ähnlicher Ersatzschrift (änderbar). „Fehlende in der Bibliothek ersetzen“ schreibt die Lieder um (vorher Sicherung unter `backup/schriften`). Einzelne `.pro`/`.pptx` lassen sich ebenfalls reparieren. |
+
+**Automatisch beim Playlist-Export** (Schalter in der Schriften-Karte, Standard: an): fehlende Schriften werden in
+mitgepackten Liedern, in `.pro`-Dateien am ChurchTools-Termin und in PowerPoint-Dateien vor dem Umwandeln ersetzt.
+Was ersetzt wurde, steht nach dem Download unter „Hinweise“. Unter macOS werden Lieder nicht mitgepackt – dort
+einmal „Fehlende in der Bibliothek ersetzen“ ausführen.
