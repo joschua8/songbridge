@@ -729,6 +729,7 @@ VIDEO_EXT = {".mp4", ".mov", ".m4v"}
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac"}
 # PDFs am Termin (meist Handzettel/Liedblätter) werden wie .docx nicht übernommen, nur in der Hinweiszeile genannt.
 SLIDES_EXT = {".pptx", ".ppt", ".key"}
+PPTX_EXT = {".pptx", ".ppt"}   # „als PowerPoint“ übernehmbar (ProPresenter importiert sie selbst; .key nur als Bilder)
 PRO_EXT = {".pro"}   # ProPresenter-Präsentation am Termin: wird (mit ersetzten Schriften) direkt in die Playlist gepackt
 KEYNOTE_IDS = ("com.apple.Keynote", "com.apple.iWork.Keynote")
 
@@ -1317,6 +1318,11 @@ def playlist_entries(rows: list[dict], settings: PlaylistSettings, docs_by_rel: 
             if files:
                 name = Path(title).stem if (row.get("media") or {}).get("source") == "ct" else title
                 is_pro = (row.get("media") or {}).get("kind") == "pro" and files[0].suffix.lower() == ".pro"
+                if row.get("pptMode") == "pptx" and len(files) == 1 and files[0].suffix.lower() in PPTX_EXT:
+                    # PowerPoint als Datei: Platzhalter-Kopfzeile an ihrer Stelle, die .pptx kommt ins ZIP daneben
+                    entries.append({"kind": "header", "name": f"PowerPoint hier einfügen: {files[0].name}",
+                                    "color": settings.item_color, "pptx": files[0]})
+                    continue
                 entries.append({"kind": "pro" if is_pro else "media", "name": name, "files": files})
             else:
                 notes.append(f"„{title}“: keine Dateien – übersprungen.")
