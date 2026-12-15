@@ -1,0 +1,761 @@
+"""Schriften: installierte erkennen, fehlende finden und durch die ähnlichste installierte ersetzen.
+
+ProPresenter zeigt eine Schrift nur, wenn sie auf dem PC installiert ist. Präsentationen kommen aber aus vielen
+Quellen (Lieder-.pro, .pro/.pptx am ChurchTools-Termin) und nutzen oft Schriften, die hier fehlen. Dieses Modul
+  * liest die Schriftdateien des Systems (kleiner sfnt-Parser, keine Zusatzpakete),
+  * sucht zu einer fehlenden Schrift die ähnlichste installierte (Zuordnungstabelle, dann Schriftklasse),
+  * schreibt .pro (Protobuf + RTF-\\fonttbl) und .pptx (typeface=…) mit den ersetzten Schriften neu.
+"""
+
+from __future__ import annotations
+
+import html
+import io
+import json
+import os
+import re
+import struct
+import sys
+import threading
+import zipfile
+from pathlib import Path
+
+from songbridge import paths
+
+SETTINGS_FILE = paths.DATA_DIR / "font_settings.json"
+
+# ----------------------------------------------------------------------------- Einstellungen
+
+_DEFAULTS = {"auto_replace": True, "overrides": {}}
+
+
+def load_settings() -> dict:
+    """{"auto_replace": bool, "overrides": {fehlende Schrift: Ersatz}} – fehlende/kaputte Datei -> Standard."""
+    out = {"auto_replace": True, "overrides": {}}
+    try:
+        raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return out
+    if isinstance(raw, dict):
+        if isinstance(raw.get("auto_replace"), bool):
+            out["auto_replace"] = raw["auto_replace"]
+        out["overrides"] = _clean_overrides(raw.get("overrides"))
+    return out
+
+
+def _clean_overrides(value) -> dict[str, str]:
+    if not isinstance(value, dict):
+        return {}
+    return {" ".join(str(k).split()): " ".join(str(v).split()) for k, v in value.items()
+            if isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip()}
+
+
+def save_settings(settings: dict) -> dict:
+    data = {"auto_replace": bool(settings.get("auto_replace", True)),
+            "overrides": _clean_overrides(settings.get("overrides"))}
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return data
+
+
+# ----------------------------------------------------------------------------- Namen
+
+def _norm(name: str) -> str:
+    """Groß-/Kleinschreibung, Leerzeichen, Bindestriche und Unterstriche egal."""
+    return re.sub(r"[\s\-_]+", "", str(name or "")).casefold()
+
+
+_STYLE_WORDS = (r"regular|roman|book|normal|bold|italic|oblique|ital|light|medium|semibold|demibold|extrabold|"
+                r"extralight|ultralight|thin|bolditalic|boldoblique|lightitalic|mediumitalic")
+_STYLE_WORDS_DASH = _STYLE_WORDS + r"|black|heavy|ultra|extra|semi|demi|condensed|cond"
+_STRIP_DASH = re.compile(r"[-_]+(?:(?:" + _STYLE_WORDS_DASH + r")[\s_-]*)+$", re.I)
+_STRIP_SPACE = re.compile(r"\s+(?:(?:" + _STYLE_WORDS + r")\s*)+$", re.I)
+_STRIP_MT = re.compile(r"(?:PS)?MT$")
+
+
+def norm_family(name: str) -> str:
+    """Vergleichsschlüssel einer Schrift ohne Schnitt („Montserrat-Bold“ -> „montserrat“)."""
+    return _norm(strip_style(name) or name)
+
+
+def strip_style(name: str) -> str:
+    """„Montserrat-BoldItalic“ -> „Montserrat“, „Arial-BoldMT“ -> „Arial“, „Open Sans Bold Italic“ -> „Open Sans“."""
+    s = " ".join(str(name or "").split())
+    for _ in range(3):
+        new = _STRIP_MT.sub("", s).strip() if len(s) > 4 and not s.endswith(" MT") else s
+        new = _STRIP_DASH.sub("", new)
+        new = _STRIP_SPACE.sub("", new)
+        new = re.sub(r"[-_\s]+$", "", new)
+        if new == s or not new:
+            break
+        s = new
+    return s
+
+
+def _style_of(name: str) -> tuple[int, bool]:
+    """(Gewicht 100-900, kursiv) aus dem Schnitt, der im Namen steckt („Montserrat-SemiBoldItalic“ -> 600, True)."""
+    low = str(name or "").casefold()
+    t = re.sub(r"[\s_-]+", "", low.rsplit("-", 1)[-1] if "-" in low else low)
+    italic = bool(re.search(r"italic|oblique|kursiv", t)) or t.endswith("ital")
+    weight = 400
+    for words, w in ((("extrablack", "ultrablack", "black", "heavy"), 900), (("extrabold", "ultrabold"), 800),
+                     (("semibold", "demibold", "demi"), 600), (("bold",), 700),
+                     (("extralight", "ultralight", "thin", "hairline"), 200), (("light",), 300), (("medium",), 500)):
+        if any(x in t for x in words):
+            weight = w
+            break
+    return weight, italic
+
+
+# ----------------------------------------------------------------------------- sfnt-Parser
+
+_MAC_ROMAN = "mac_roman"
+
+
+def _read_tables(fh, base: int) -> dict[str, tuple[int, int]]:
+    fh.seek(base)
+    head = fh.read(12)
+    if len(head) < 12:
+        return {}
+    if head[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1"):
+        return {}
+    num = struct.unpack(">H", head[4:6])[0]
+    if not 0 < num < 200:
+        return {}
+    raw = fh.read(16 * num)
+    tables = {}
+    for i in range(len(raw) // 16):
+        tag, _chk, off, ln = struct.unpack(">4sIII", raw[i * 16:i * 16 + 16])
+        tables[tag.decode("latin-1")] = (off, ln)
+    return tables
+
+
+def _names(data: bytes) -> dict[int, str]:
+    """name-Tabelle -> {NameID: String}; bevorzugt Englisch (Windows 0x409, Mac 0), sonst irgendein Eintrag."""
+    if len(data) < 6:
+        return {}
+    _fmt, count, str_off = struct.unpack(">HHH", data[:6])
+    best: dict[int, tuple[int, str]] = {}
+    for i in range(min(count, 2000)):
+        rec = data[6 + i * 12:18 + i * 12]
+        if len(rec) < 12:
+            break
+        plat, enc, lang, nid, ln, off = struct.unpack(">HHHHHH", rec)
+        if nid not in (1, 2, 4, 6, 16, 17):
+            continue
+        raw = data[str_off + off:str_off + off + ln]
+        try:
+            if plat in (0, 3):
+                text = raw.decode("utf-16-be")
+                rank = 0 if (plat == 3 and lang == 0x409) else 2
+            elif plat == 1 and enc == 0:
+                text = raw.decode(_MAC_ROMAN)
+                rank = 1 if lang == 0 else 3
+            else:
+                continue
+        except (UnicodeDecodeError, LookupError):
+            continue
+        text = text.strip("\x00 ").strip()
+        if not text:
+            continue
+        if nid not in best or rank < best[nid][0]:
+            best[nid] = (rank, text)
+    return {k: v[1] for k, v in best.items()}
+
+
+_MONO_HINT = re.compile(r"mono|courier|consolas|menlo|monaco|lucida console|typewriter|code\b|terminal|fixed", re.I)
+_SCRIPT_HINT = re.compile(r"script|hand|brush|calligra|cursive|marker|signature|chancery|zapfino|snell|"
+                          r"bradley|segoe print|comic|noteworthy|papyrus", re.I)
+_SERIF_HINT = re.compile(r"serif|roman|garamond|georgia|times|palatino|bookman|baskerville|didot|caslon|"
+                         r"playfair|merriweather|lora|cambria|minion|century schoolbook|constantia|"
+                         r"book antiqua|bodoni|cochin|hoefler|charter", re.I)
+_DISPLAY_HINT = re.compile(r"impact|poster|stencil|bebas|bauhaus|jokerman|chiller|showcard|algerian|"
+                           r"broadway|haettenschweiler|black ops|titling|rockwell extra", re.I)
+
+
+def _category(family: str, panose: bytes | None, fam_class: int | None) -> str:
+    """serif / sans / mono / script / display – aus Panose, sFamilyClass und Namens-Hinweisen."""
+    if panose and len(panose) >= 10 and panose[3] == 9 and panose[0] == 2:
+        return "mono"
+    if _MONO_HINT.search(family) and not re.search(r"sans", family, re.I) or re.search(r"\bmono\b", family, re.I):
+        return "mono"
+    if panose and len(panose) >= 10:
+        kind = panose[0]
+        if kind == 3:
+            return "script"
+        if kind == 4:
+            return "display"
+    hi = (fam_class >> 8) if fam_class else 0
+    if hi == 10:
+        return "script"
+    if hi == 9:
+        return "display"
+    if _SCRIPT_HINT.search(family):
+        return "script"
+    if _DISPLAY_HINT.search(family):
+        return "display"
+    if re.search(r"sans|gothic|grotesk", family, re.I):
+        return "sans"
+    if panose and len(panose) >= 10 and panose[0] == 2:
+        if 2 <= panose[1] <= 10:
+            return "serif"
+        if 11 <= panose[1] <= 15:
+            return "sans"
+    if hi in (1, 2, 3, 4, 5, 7):
+        return "serif"
+    if hi == 8:
+        return "sans"
+    if _SERIF_HINT.search(family):
+        return "serif"
+    return "sans"
+
+
+def _parse_font(fh, base: int) -> dict | None:
+    tables = _read_tables(fh, base)
+    if "name" not in tables:
+        return None
+    off, ln = tables["name"]
+    if not 0 < ln < 4_000_000:
+        return None
+    fh.seek(off)
+    names = _names(fh.read(ln))
+    family = names.get(16) or names.get(1)
+    if not family:
+        return None
+    weight, italic, panose, fam_class = None, None, None, None
+    if "OS/2" in tables:
+        off, ln = tables["OS/2"]
+        fh.seek(off)
+        os2 = fh.read(min(ln, 96))
+        if len(os2) >= 64:
+            weight = struct.unpack(">H", os2[4:6])[0]
+            fam_class = struct.unpack(">h", os2[30:32])[0]
+            panose = os2[32:42]
+            italic = bool(struct.unpack(">H", os2[62:64])[0] & 1)
+    style = names.get(17) or names.get(2) or "Regular"
+    w, it = _style_of("x-" + style)
+    if not weight or not 1 <= weight <= 1000:
+        weight = w
+    if italic is None:
+        italic = it
+    return {
+        "family": family,
+        "legacy_family": names.get(1) or family,
+        "style": style,
+        "full": names.get(4) or "",
+        "postscript": [names[6]] if names.get(6) else [],
+        "weight": int(weight),
+        "italic": bool(italic),
+        "category": _category(family, panose, fam_class),
+    }
+
+
+def _parse_file(path: Path) -> list[dict]:
+    out = []
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(12)
+            bases = [0]
+            if head[:4] == b"ttcf" and len(head) >= 12:
+                n = struct.unpack(">I", head[8:12])[0]
+                if not 0 < n < 100:
+                    return []
+                raw = fh.read(4 * n)
+                bases = list(struct.unpack(f">{len(raw) // 4}I", raw))
+            for base in bases:
+                try:
+                    rec = _parse_font(fh, base)
+                except (struct.error, OSError, ValueError):
+                    rec = None
+                if rec:
+                    rec["file"] = str(path)
+                    out.append(rec)
+    except (OSError, ValueError, struct.error):
+        return []
+    return out
+
+
+def font_dirs() -> list[Path]:
+    home = Path.home()
+    if sys.platform == "darwin":
+        dirs = [Path("/System/Library/Fonts"), Path("/System/Library/Fonts/Supplemental"), Path("/Library/Fonts"),
+                home / "Library" / "Fonts"]
+    elif sys.platform.startswith("win"):
+        win = os.environ.get("WINDIR") or os.environ.get("SystemRoot") or r"C:\Windows"
+        local = os.environ.get("LOCALAPPDATA") or str(home / "AppData" / "Local")
+        dirs = [Path(win) / "Fonts", Path(local) / "Microsoft" / "Windows" / "Fonts"]
+    else:
+        dirs = [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), home / ".fonts",
+                home / ".local" / "share" / "fonts"]
+    return dirs
+
+
+_FONT_EXT = {".ttf", ".otf", ".ttc", ".otc"}
+_cache: list[dict] | None = None
+_index: dict[str, set[str]] | None = None   # normierter Name -> Familien
+_fam_index: dict[str, list[dict]] | None = None  # normierte Familie -> Schnitte
+_lock = threading.Lock()
+
+
+def _scan() -> list[dict]:
+    seen: set[str] = set()
+    out: list[dict] = []
+    for d in font_dirs():
+        try:
+            if not d.is_dir():
+                continue
+            for dirpath, _dirs, files in os.walk(d, followlinks=True):
+                for fn in files:
+                    if os.path.splitext(fn)[1].lower() not in _FONT_EXT:
+                        continue
+                    p = Path(dirpath) / fn
+                    try:
+                        key = str(p.resolve())
+                    except OSError:
+                        key = str(p)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    out.extend(_parse_file(p))
+        except OSError:
+            continue
+    return out
+
+
+def installed_fonts(refresh: bool = False) -> list[dict]:
+    """Alle installierten Schnitte: {family, legacy_family, style, full, postscript:[…], weight, italic, category, file}."""
+    global _cache, _index, _fam_index
+    with _lock:
+        if _cache is None or refresh:
+            try:
+                _cache = _scan()
+            except Exception:  # nie abstürzen – dann eben „nichts installiert“
+                _cache = []
+            idx: dict[str, set[str]] = {}
+            fam: dict[str, list[dict]] = {}
+            for rec in _cache:
+                for name in [rec["family"], rec["legacy_family"], rec["full"], *rec["postscript"]]:
+                    if name:
+                        idx.setdefault(_norm(name), set()).add(rec["family"])
+                fam.setdefault(_norm(rec["family"]), []).append(rec)
+                if _norm(rec["legacy_family"]) != _norm(rec["family"]):
+                    fam.setdefault(_norm(rec["legacy_family"]), []).append(rec)
+            _index, _fam_index = idx, fam
+        return _cache
+
+
+def installed_families(refresh: bool = False) -> list[str]:
+    return sorted({r["family"] for r in installed_fonts(refresh)}, key=str.casefold)
+
+
+def _family_lookup(name: str) -> str | None:
+    """Installierte Familie zu Familien-, PostScript- oder Vollname (ohne Schnitt-Nachsilben), sonst None."""
+    installed_fonts()
+    assert _index is not None
+    for cand in (name, strip_style(name)):
+        key = _norm(cand)
+        if key and key in _index:
+            fams = _index[key]
+            # Familie bevorzugt, deren Name selbst passt
+            for f in sorted(fams):
+                if _norm(f) == key:
+                    return f
+            return sorted(fams)[0]
+    return None
+
+
+def is_installed(name: str) -> bool:
+    """Familienname oder PostScript-Name; Groß-/Kleinschreibung, Leerzeichen, Bindestriche und Schnittnamen egal."""
+    if not str(name or "").strip():
+        return True  # nichts angegeben = nichts zu ersetzen
+    return _family_lookup(name) is not None
+
+
+# ----------------------------------------------------------------------------- Zuordnung
+
+# Bekannte Schriften -> (Klasse, Ersatzkandidaten in Reihenfolge). Erster installierter gewinnt.
+_SANS_BASE = ["Segoe UI", "Helvetica Neue", "Arial"]
+_TABLE: dict[str, tuple[str, list[str]]] = {
+    "Montserrat": ("sans", ["Avenir Next", "Century Gothic", "Verdana", "Arial"]),
+    "Open Sans": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Roboto": ("sans", _SANS_BASE),
+    "Lato": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Raleway": ("sans", ["Century Gothic", "Avenir Next", "Segoe UI", "Arial"]),
+    "Poppins": ("sans", ["Century Gothic", "Avenir Next", "Segoe UI", "Arial"]),
+    "Source Sans Pro": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Source Sans 3": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Nunito": ("sans", ["Verdana", "Segoe UI", "Avenir Next", "Arial"]),
+    "Nunito Sans": ("sans", ["Segoe UI", "Avenir Next", "Arial"]),
+    "Inter": ("sans", _SANS_BASE),
+    "PT Sans": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Ubuntu": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Work Sans": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Fira Sans": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Noto Sans": ("sans", _SANS_BASE),
+    "Oswald": ("sans", ["Arial Narrow", "Impact", "Helvetica Neue Condensed Bold", "Arial"]),
+    "Bebas Neue": ("display", ["Impact", "Arial Narrow", "Helvetica Neue Condensed Bold", "Arial Black", "Arial"]),
+    "Anton": ("display", ["Impact", "Arial Narrow", "Arial Black", "Arial"]),
+    "Playfair Display": ("serif", ["Georgia", "Times New Roman"]),
+    "Merriweather": ("serif", ["Georgia", "Times New Roman"]),
+    "Lora": ("serif", ["Georgia", "Times New Roman"]),
+    "Cambria": ("serif", ["Georgia", "Times New Roman"]),
+    "Garamond": ("serif", ["Georgia", "Times New Roman"]),
+    "Palatino": ("serif", ["Palatino Linotype", "Book Antiqua", "Georgia", "Times New Roman"]),
+    "Calibri": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Candara": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Corbel": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Avenir": ("sans", ["Century Gothic", "Segoe UI", "Arial"]),
+    "Avenir Next": ("sans", ["Century Gothic", "Segoe UI", "Arial"]),
+    "Helvetica": ("sans", ["Arial"]),
+    "Helvetica Neue": ("sans", ["Arial"]),
+    "Gill Sans": ("sans", ["Gill Sans MT", "Calibri", "Arial"]),
+    "Futura": ("sans", ["Century Gothic", "Avenir Next", "Arial"]),
+    "Segoe UI": ("sans", ["Helvetica Neue", "Arial"]),
+    "SF Pro": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "San Francisco": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    "Courier": ("mono", ["Courier New", "Menlo", "Consolas"]),
+    "Source Code Pro": ("mono", ["Consolas", "Menlo", "Courier New"]),
+    "Fira Code": ("mono", ["Consolas", "Menlo", "Courier New"]),
+    "Roboto Mono": ("mono", ["Consolas", "Menlo", "Courier New"]),
+    "Dancing Script": ("script", ["Segoe Script", "Brush Script MT", "Snell Roundhand", "Georgia"]),
+    "Pacifico": ("script", ["Segoe Script", "Brush Script MT", "Snell Roundhand", "Georgia"]),
+    "Lobster": ("script", ["Segoe Script", "Brush Script MT", "Snell Roundhand", "Georgia"]),
+    "Great Vibes": ("script", ["Segoe Script", "Brush Script MT", "Snell Roundhand", "Georgia"]),
+    "Amatic SC": ("script", ["Segoe Print", "Bradley Hand", "Segoe Script", "Georgia"]),
+    "Caveat": ("script", ["Segoe Print", "Bradley Hand", "Segoe Script", "Georgia"]),
+}
+_TABLE_NORM = {_norm(k): v for k, v in _TABLE.items()}
+
+_CLASS_DEFAULTS = {
+    "sans": ["Arial", "Helvetica Neue", "Segoe UI", "Helvetica", "Liberation Sans", "DejaVu Sans", "Noto Sans"],
+    "serif": ["Georgia", "Times New Roman", "Times", "Liberation Serif", "DejaVu Serif", "Noto Serif"],
+    "mono": ["Courier New", "Menlo", "Consolas", "Courier", "Liberation Mono", "DejaVu Sans Mono"],
+    "script": ["Segoe Script", "Brush Script MT", "Snell Roundhand", "Georgia", "Times New Roman"],
+    "display": ["Impact", "Arial Black", "Helvetica Neue", "Arial"],
+}
+_CLASS_LABEL = {"sans": "serifenlos", "serif": "Serifen", "mono": "Festbreite", "script": "Schreibschrift",
+                "display": "Display"}
+
+
+def _guess_category(name: str) -> str:
+    """Schriftklasse einer unbekannten Schrift aus dem Namen."""
+    if re.search(r"mono|code\b|courier|consolas", name, re.I):
+        return "mono"
+    if _SCRIPT_HINT.search(name):
+        return "script"
+    if _DISPLAY_HINT.search(name):
+        return "display"
+    if re.search(r"sans|gothic|grotesk", name, re.I):
+        return "sans"
+    if _SERIF_HINT.search(name):
+        return "serif"
+    return "sans"
+
+
+def _first_installed(cands: list[str]) -> str | None:
+    for c in cands:
+        fam = _family_lookup(c)
+        if fam:
+            return fam
+    return None
+
+
+def best_replacement(name: str, installed: list[dict] | None = None, overrides: dict | None = None) -> tuple[str, str]:
+    """Ersatzschrift für eine fehlende Schrift -> (Familienname, Grund). `installed`: Ergebnis von installed_fonts()."""
+    return _best_replacement_for(name, installed_fonts() if installed is None else installed, overrides)
+
+
+def _best_replacement_for(name: str, installed: list[dict], overrides: dict | None) -> tuple[str, str]:
+    fams = {_norm(r["family"]): r["family"] for r in installed}
+    fams.update({_norm(r["legacy_family"]): r["family"] for r in installed})
+
+    def have(n: str) -> str | None:
+        return fams.get(_norm(n))
+
+    fam_name = strip_style(name) or name
+    ov = {_norm(k): v for k, v in {**load_settings()["overrides"], **(overrides or {})}.items()}
+    for key in (_norm(fam_name), _norm(name)):
+        if key in ov and have(ov[key]):
+            return have(ov[key]), "Ersatz aus den Einstellungen"
+    entry = _TABLE_NORM.get(_norm(fam_name)) or _TABLE_NORM.get(_norm(name))
+    if entry:
+        for c in entry[1]:
+            if have(c):
+                return have(c), "ähnliche Schrift (bekannte Zuordnung)"
+    cat = entry[0] if entry else _guess_category(fam_name)
+    for c in _CLASS_DEFAULTS[cat]:
+        if have(c):
+            return have(c), f"gleiche Schriftart-Klasse ({_CLASS_LABEL[cat]})"
+    # irgendeine installierte Schrift der Klasse
+    same = sorted({r["family"] for r in installed if r["category"] == cat}, key=str.casefold)
+    if same:
+        return same[0], f"gleiche Schriftart-Klasse ({_CLASS_LABEL[cat]})"
+    for c in ("Arial", "Helvetica", "Helvetica Neue"):
+        if have(c):
+            return have(c), "Standard"
+    return "Arial", "Standard"
+
+
+def replacement_postscript(missing: str, family: str, installed: list[dict] | None = None) -> str:
+    """PostScript-Name der Ersatzfamilie zum Schnitt (fett/kursiv, Gewicht) der fehlenden Schrift."""
+    installed = installed_fonts() if installed is None else installed
+    weight, italic = _style_of(missing)
+    faces = [r for r in installed if _norm(r["family"]) == _norm(family) and r["postscript"]]
+    if not faces:
+        return family
+    # Gewicht und Kursiv möglichst genau treffen; Normalfall (400) = Regular
+    best = min(faces, key=lambda r: (abs(r["weight"] - weight) + (0 if r["italic"] == italic else 1000), r["style"]))
+    return best["postscript"][0]
+
+
+class _Resolver:
+    """Merkt sich je fehlende Schrift die Ersatzschrift (eine Suche je Name und Lauf)."""
+
+    def __init__(self, mapping: dict | None = None, only: set[str] | None = None):
+        self.only = only   # nur diese (normierten) Familien ersetzen; None = alle fehlenden
+        self.installed = installed_fonts()
+        self.overrides = {**load_settings()["overrides"], **(mapping or {})}
+        self._cache: dict[str, tuple[str, str] | None] = {}
+
+    def family_key(self, name: str) -> str:
+        return strip_style(name) or name
+
+    def lookup(self, name: str) -> tuple[str, str, str] | None:
+        """-> (Anzeigename der fehlenden Familie, Ersatzfamilie, Grund) oder None, wenn installiert/leer."""
+        if not str(name or "").strip() or is_installed(name):
+            return None
+        fam = self.family_key(name)
+        key = _norm(fam)
+        if self.only is not None and key not in self.only:
+            return None
+        if key not in self._cache:
+            self._cache[key] = best_replacement(fam, self.installed, self.overrides)
+        rep, reason = self._cache[key]
+        return fam, rep, reason
+
+    def ps(self, name: str, rep: str) -> str:
+        return replacement_postscript(name, rep, self.installed)
+
+
+class _Usage:
+    """Zählt die verwendeten Schriften (installiert oder nicht) und deren Ersatz."""
+
+    def __init__(self, resolver: _Resolver):
+        self.r = resolver
+        self.items: dict[str, dict] = {}
+
+    def add(self, name: str, n: int = 1) -> tuple[str, str, str] | None:
+        res = self.r.lookup(name)
+        fam = res[0] if res else (strip_style(name) or name)
+        it = self.items.setdefault(_norm(fam), {"name": fam, "installed": res is None,
+                                                "replacement": res[1] if res else "",
+                                                "reason": res[2] if res else "", "count": 0})
+        it["count"] += n
+        return res
+
+
+# ----------------------------------------------------------------------------- .pro
+
+_TEXT = "rv.data.Graphics.Text"
+_FONT = "rv.data.Graphics.Text.Attributes.Font"
+_FONT_ENTRY = re.compile(r"(\\f\d+(?:\\[a-z]+-?\d*)*) ([^;{}\\]+);")
+
+
+def _fonttbl_spans(rtf: str):
+    """(Anfang, Ende) des Inhalts jeder {\\fonttbl …}-Gruppe (mit Klammerzählung)."""
+    pos = 0
+    while True:
+        i = rtf.find("{\\fonttbl", pos)
+        if i < 0:
+            return
+        depth, j = 0, i
+        while j < len(rtf):
+            c = rtf[j]
+            if c == "\\":
+                j += 2
+                continue
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        yield i + len("{\\fonttbl"), j
+        pos = j + 1
+
+
+def _fix_rtf(rtf: str, use: _Usage, apply: bool) -> str:
+    spans = list(_fonttbl_spans(rtf))
+    if not spans:
+        return rtf
+    out, last = [], 0
+    for a, b in spans:
+        out.append(rtf[last:a])
+        seg = rtf[a:b]
+
+        def sub(m):
+            name = m.group(2).strip()
+            res = use.add(name)
+            if res and apply:
+                return f"{m.group(1)} {use.r.ps(name, res[1])};"
+            return m.group(0)
+
+        out.append(_FONT_ENTRY.sub(sub, seg))
+        last = b
+    out.append(rtf[last:])
+    return "".join(out)
+
+
+def _walk(msg, use: _Usage, apply: bool) -> bool:
+    """Geht durch alle Unternachrichten, ersetzt Schriften (apply) bzw. zählt sie. -> geändert?"""
+    changed = False
+    full = msg.DESCRIPTOR.full_name
+    if full == _FONT:
+        fam, nm = msg.family, msg.name
+        # Familie vor PostScript-Name prüfen: ist eine der beiden installiert, bleibt die Schrift
+        probe = fam if fam and (is_installed(fam) or not nm or not is_installed(nm)) else nm
+        res = use.add(probe or fam or nm)
+        if res and apply:
+            if fam:
+                msg.family = res[1]
+            msg.name = use.r.ps(nm or fam, res[1])
+            changed = True
+        return changed
+    if full == _TEXT and msg.rtf_data:
+        old = msg.rtf_data.decode("latin-1", errors="replace")
+        new = _fix_rtf(old, use, apply)
+        if apply and new != old:
+            msg.rtf_data = new.encode("latin-1", errors="replace")
+            changed = True
+    for fd, val in msg.ListFields():
+        if fd.message_type is None or fd.message_type.GetOptions().map_entry:
+            continue
+        for sub in ([val] if hasattr(val, "DESCRIPTOR") else val):
+            if _walk(sub, use, apply):
+                changed = True
+    return changed
+
+
+def _parse_pres(data: bytes):
+    import songbridge.propresenter  # noqa: F401  (pb2-Module in den Suchpfad)
+    from songbridge.propresenter import proto  # noqa: F401
+    import presentation_pb2
+    pres = presentation_pb2.Presentation()
+    pres.ParseFromString(data)
+    return pres
+
+
+def _report(use: _Usage) -> list[dict]:
+    return [{"from": i["name"], "to": i["replacement"], "reason": i["reason"], "count": i["count"]}
+            for i in use.items.values() if not i["installed"]]
+
+
+def fix_pro_bytes(data: bytes, mapping: dict | None = None, only: set[str] | None = None) -> tuple[bytes, list[dict]]:
+    """ProPresenter-7-Präsentation: fehlende Schriften ersetzen -> (Bytes, [{from, to, reason, count}]).
+    only: nur diese Familien (normiert mit fonts.norm_family) ersetzen."""
+    try:
+        pres = _parse_pres(data)
+    except Exception:
+        return data, []
+    use = _Usage(_Resolver(mapping, only))
+    try:
+        changed = _walk(pres, use, True)
+    except Exception:
+        return data, []
+    if not changed:
+        return data, []
+    return pres.SerializeToString(), _report(use)
+
+
+# ----------------------------------------------------------------------------- .pptx
+
+_PPTX_PARTS = re.compile(r"^ppt/(slides|slideLayouts|slideMasters|notesSlides|notesMasters|handoutMasters|theme)/[^/]+\.xml$")
+_TYPEFACE = re.compile(r'(<a:(?:latin|ea|cs|sym)\b[^>]*?\btypeface=")([^"]*)(")')
+
+
+def fix_pptx(path_in, path_out, mapping: dict | None = None) -> list[dict]:
+    """PowerPoint-Datei mit ersetzten Schriften neu schreiben; alle anderen Teile unverändert. -> [{from, to, …}]"""
+    use = _Usage(_Resolver(mapping))
+    with zipfile.ZipFile(path_in) as zin, zipfile.ZipFile(path_out, "w") as zout:
+        for info in zin.infolist():
+            data = zin.read(info.filename)
+            if _PPTX_PARTS.match(info.filename):
+                try:
+                    text = data.decode("utf-8")
+                except UnicodeDecodeError:
+                    text = None
+                if text is not None:
+                    def sub(m):
+                        face = html.unescape(m.group(2))
+                        if not face.strip() or face.startswith("+"):
+                            return m.group(0)
+                        res = use.add(face)
+                        if not res:
+                            return m.group(0)
+                        return m.group(1) + html.escape(res[1], quote=True) + m.group(3)
+
+                    new = _TYPEFACE.sub(sub, text)
+                    if new != text:
+                        data = new.encode("utf-8")
+            zout.writestr(info, data)
+    return _report(use)
+
+
+# ----------------------------------------------------------------------------- Bibliothek
+
+_usage_cache: dict[str, tuple[float, int, tuple, dict[str, dict]]] = {}
+
+
+def _file_usage(path: Path, resolver: _Resolver) -> dict[str, dict]:
+    """Schriften einer .pro-Datei (zwischengespeichert nach Änderungszeit, Schriftenliste und Ersatz-Einstellungen)."""
+    try:
+        st = path.stat()
+    except OSError:
+        return {}
+    key = str(path)
+    gen = (id(_cache), json.dumps(resolver.overrides, sort_keys=True))
+    hit = _usage_cache.get(key)
+    if hit and hit[:3] == (st.st_mtime, st.st_size, gen):
+        return hit[3]
+    try:
+        use = _Usage(resolver)
+        _walk(_parse_pres(path.read_bytes()), use, False)
+        items = use.items
+    except Exception:
+        items = {}
+    _usage_cache[key] = (st.st_mtime, st.st_size, gen, items)
+    return items
+
+
+def scan_library(root) -> list[dict]:
+    """Alle verwendeten Schriften der .pro-Dateien unter `root` (ProPresenter-Arbeitsordner).
+
+    -> [{name, installed, replacement, reason, count, docs: [erste 20 Namen]}], fehlende zuerst.
+    """
+    from songbridge.propresenter import playlist
+    resolver = _Resolver()
+    agg: dict[str, dict] = {}
+    for doc in playlist.scan_library(Path(root) if root else None):
+        path = Path(root) / doc.rel
+        for key, it in _file_usage(path, resolver).items():
+            a = agg.setdefault(key, {**it, "count": 0, "docs": []})
+            a["count"] += it["count"]
+            if len(a["docs"]) < 20 and doc.name not in a["docs"]:
+                a["docs"].append(doc.name)
+    return sorted(agg.values(), key=lambda i: (i["installed"], -i["count"], i["name"].casefold()))
+
+
+def library_files_with(root, names: list[str] | None) -> list[Path]:
+    """.pro-Dateien der Bibliothek, die (eine der) fehlenden Schriften `names` verwenden (None = alle fehlenden)."""
+    from songbridge.propresenter import playlist
+    resolver = _Resolver()
+    wanted = {norm_family(n) for n in names} if names is not None else None
+    out = []
+    for doc in playlist.scan_library(Path(root) if root else None):
+        path = Path(root) / doc.rel
+        for key, it in _file_usage(path, resolver).items():
+            if not it["installed"] and (wanted is None or key in wanted):
+                out.append(path)
+                break
+    return out

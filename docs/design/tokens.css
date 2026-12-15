@@ -1,0 +1,71 @@
+/* Linear Design Analysis — generated from tokens.json */
+:root, [data-theme="dark"] {
+  --primary: #5e6ad2;
+  --on-primary: #ffffff;
+  --primary-hover: #828fff;
+  --primary-focus: #5e69d1;
+  --ink: #f7f8f8;
+  --ink-muted: #d0d6e0;
+  --ink-subtle: #8a8f98;
+  --ink-tertiary: #62666d;
+  --canvas: #010102;
+  --surface-1: #0f1011;
+  --surface-2: #141516;
+  --surface-3: #18191a;
+  --surface-4: #191a1b;
+  --hairline: #23252a;
+  --hairline-strong: #34343a;
+  --hairline-tertiary: #3e3e44;
+  --inverse-canvas: #ffffff;
+  --inverse-surface-1: #f5f6f6;
+  --inverse-surface-2: #f6f7f7;
+  --inverse-ink: #000000;
+  --brand-secure: #7a7fad;
+  --semantic-success: #27a644;
+  --semantic-overlay: #000000;
+  --focus-ring: 0 0 0 2px rgba(94, 105, 209, 0.5);
+}
+:root {
+  --space-xxs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-xxl: 48px;
+  --space-section: 96px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-xxl: 24px;
+  --radius-pill: 9999px;
+  --radius-full: 9999px;
+  --nav-height: 56px;
+  --content-max: 1280px;
+  --tap-cta: 40px;
+  --tap-touch: 44px;
+  --avatar: 40px;
+  --bp-desktop-xl: 1440px;
+  --bp-desktop: 1280px;
+  --bp-tablet: 1024px;
+  --bp-mobile-lg: 768px;
+  --bp-mobile: 480px;
+  --font-display: "Linear Display", "SF Pro Display", Inter, -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-text: "Linear Text", "SF Pro Text", Inter, -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Linear Mono", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+.display-xl { font-family: var(--font-display); font-size: 80px; line-height: 1.05; font-weight: 600; letter-spacing: -3px; }
+.display-lg { font-family: var(--font-display); font-size: 56px; line-height: 1.1; font-weight: 600; letter-spacing: -1.8px; }
+.display-md { font-family: var(--font-display); font-size: 40px; line-height: 1.15; font-weight: 600; letter-spacing: -1px; }
+.headline { font-family: var(--font-display); font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.6px; }
+.card-title { font-family: var(--font-display); font-size: 22px; line-height: 1.25; font-weight: 500; letter-spacing: -0.4px; }
+.subhead { font-family: var(--font-display); font-size: 20px; line-height: 1.4; font-weight: 400; letter-spacing: -0.2px; }
+.body-lg { font-family: var(--font-text); font-size: 18px; line-height: 1.5; font-weight: 400; letter-spacing: -0.1px; }
+.body { font-family: var(--font-text); font-size: 16px; line-height: 1.5; font-weight: 400; letter-spacing: -0.05px; }
+.body-sm { font-family: var(--font-text); font-size: 14px; line-height: 1.5; font-weight: 400; letter-spacing: 0; }
+.caption { font-family: var(--font-text); font-size: 12px; line-height: 1.4; font-weight: 400; letter-spacing: 0; }
+.button { font-family: var(--font-text); font-size: 14px; line-height: 1.2; font-weight: 500; letter-spacing: 0; }
+.eyebrow { font-family: var(--font-text); font-size: 13px; line-height: 1.3; font-weight: 500; letter-spacing: 0.4px; }
+.mono { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; font-weight: 400; letter-spacing: 0; }

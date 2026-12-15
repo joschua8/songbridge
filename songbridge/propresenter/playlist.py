@@ -729,12 +729,14 @@ VIDEO_EXT = {".mp4", ".mov", ".m4v"}
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac"}
 # PDFs am Termin (meist Handzettel/Liedblätter) werden wie .docx nicht übernommen, nur in der Hinweiszeile genannt.
 SLIDES_EXT = {".pptx", ".ppt", ".key"}
+PRO_EXT = {".pro"}   # ProPresenter-Präsentation am Termin: wird (mit ersetzten Schriften) direkt in die Playlist gepackt
 KEYNOTE_IDS = ("com.apple.Keynote", "com.apple.iWork.Keynote")
 
 
 def media_kind(name: str) -> str:
     ext = Path(name).suffix.lower()
-    for kind, exts in (("image", IMAGE_EXT), ("video", VIDEO_EXT), ("audio", AUDIO_EXT), ("slides", SLIDES_EXT)):
+    for kind, exts in (("image", IMAGE_EXT), ("video", VIDEO_EXT), ("audio", AUDIO_EXT), ("slides", SLIDES_EXT),
+                       ("pro", PRO_EXT)):
         if ext in exts:
             return kind
     return ""
@@ -1148,9 +1150,9 @@ def _arrangement_uuid(path: Path) -> str:
     return pres.arrangements[0].uuid.string if pres.arrangements else ""
 
 
-def _with_notes(path: Path, notes: str) -> bytes | Path:
+def _with_notes(path: Path, notes: str, fix_fonts: bool = False, font_log: list | None = None) -> bytes | Path:
     """Lied-.pro mit den Präsentationsnotizen `notes` (unverändert, wenn sie schon stimmen oder die Datei
-    nicht lesbar ist)."""
+    nicht lesbar ist). fix_fonts: fehlende Schriften ersetzen (Ersetzungen landen in `font_log`)."""
     import presentation_pb2
     try:
         pres = presentation_pb2.Presentation()
@@ -1158,14 +1160,36 @@ def _with_notes(path: Path, notes: str) -> bytes | Path:
     except Exception:
         return path
     if pres.notes == notes:
-        return path
-    pres.notes = notes
-    return pres.SerializeToString()
+        data: bytes | Path = path
+    else:
+        pres.notes = notes
+        data = pres.SerializeToString()
+    if fix_fonts:
+        from songbridge import fonts
+        raw, changes = fonts.fix_pro_bytes(data if isinstance(data, bytes) else path.read_bytes())
+        if changes:
+            if font_log is not None:
+                font_log.append((path.stem, changes))
+            return raw
+    return data
+
+
+def _arrangement_of(data: bytes) -> str:
+    import presentation_pb2
+    try:
+        pres = presentation_pb2.Presentation()
+        pres.ParseFromString(data)
+    except Exception:
+        return ""
+    if pres.selected_arrangement.string:
+        return pres.selected_arrangement.string
+    return pres.arrangements[0].uuid.string if pres.arrangements else ""
 
 
 def build_playlist(name: str, entries: list[dict], root: Path | None,
                    bundle: dict[str, bytes | Path] | None = None,
-                   embed_songs: bool = False) -> propresenter_pb2.PlaylistDocument:
+                   embed_songs: bool = False, fix_fonts: bool = False,
+                   font_log: list | None = None) -> propresenter_pb2.PlaylistDocument:
     """entries: {"kind": "header", "name", "color"} | {"kind": "presentation", "name", "rel"}
     | {"kind": "media", "name", "files": [Path]} -> neue Präsentation, die samt Medien in `bundle` landet
     (Zip-Pfad -> Inhalt, wie bei ProPresenters eigenem Playlist-Export: <Name>.pro und Media/<Datei>).
@@ -1173,6 +1197,8 @@ def build_playlist(name: str, entries: list[dict], root: Path | None,
     Unter Windows nötig – ProPresenter löst dort die Verweise nur über die mitgelieferten Dateien auf
     und fragt beim Öffnen, ob vorhandene ersetzt werden sollen. Unter macOS reicht der Pfad (und
     Mitpacken legte dort Duplikate an).
+    {"kind": "pro", "name", "files": [Pfad]} -> .pro vom Termin, kommt (mit ersetzten Schriften) ins Bundle.
+    fix_fonts: fehlende Schriften in den gepackten .pro ersetzen; Ersetzungen als (Name, [{from,to,…}]) in font_log.
     """
     from songbridge.propresenter.export import get_template, file_stem, unique_stem  # App-Version wie bei den exportierten Liedern
 
@@ -1192,7 +1218,8 @@ def build_playlist(name: str, entries: list[dict], root: Path | None,
             f = root / e["rel"] if e["kind"] == "presentation" else None
             if f and f.is_file() and nfc(f.stem).casefold() not in taken_pro:
                 taken_pro.add(nfc(f.stem).casefold())
-                bundle[nfc(f.name)] = _with_notes(f, "\n\n".join(song_notes.get(nfc(f.stem).casefold(), [])))
+                bundle[nfc(f.name)] = _with_notes(f, "\n\n".join(song_notes.get(nfc(f.stem).casefold(), [])),
+                                                  fix_fonts, font_log)
 
     doc = propresenter_pb2.PlaylistDocument()
     doc.application_info.CopyFrom(get_template().base.application_info)
@@ -1233,6 +1260,20 @@ def build_playlist(name: str, entries: list[dict], root: Path | None,
             for f, bundle_name in media:
                 bundle[f"Media/{bundle_name}"] = f
             _document_url(item.presentation.document_path, root, f"Libraries/{BUNDLE_LIBRARY}/{stem}.pro")
+        elif e["kind"] == "pro":
+            # .pro vom Termin: einlesen, Schriften ersetzen, als eigene Präsentation unter BUNDLE_LIBRARY packen
+            raw = e["files"][0].read_bytes()
+            if fix_fonts:
+                from songbridge import fonts
+                raw, changes = fonts.fix_pro_bytes(raw)
+                if changes and font_log is not None:
+                    font_log.append((e["name"], changes))
+            stem = unique_stem(file_stem(e["name"]), taken_pro)
+            bundle[f"{stem}.pro"] = raw
+            _document_url(item.presentation.document_path, root, f"Libraries/{BUNDLE_LIBRARY}/{stem}.pro")
+            arrangement = _arrangement_of(raw)
+            if arrangement:
+                item.presentation.arrangement.string = arrangement
         elif e["kind"] == "macro":
             stem = unique_stem(file_stem(e["name"]), taken_pro)
             bundle[f"{stem}.pro"] = macro_presentation(e["name"], e["macro"]).SerializeToString()
@@ -1275,7 +1316,8 @@ def playlist_entries(rows: list[dict], settings: PlaylistSettings, docs_by_rel: 
                 continue
             if files:
                 name = Path(title).stem if (row.get("media") or {}).get("source") == "ct" else title
-                entries.append({"kind": "media", "name": name, "files": files})
+                is_pro = (row.get("media") or {}).get("kind") == "pro" and files[0].suffix.lower() == ".pro"
+                entries.append({"kind": "pro" if is_pro else "media", "name": name, "files": files})
             else:
                 notes.append(f"„{title}“: keine Dateien – übersprungen.")
         elif kind == "song":

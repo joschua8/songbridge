@@ -29,6 +29,8 @@ ProPresenter presentations and turns a service plan into a ready-to-use ProPrese
 | **Macros** | Rules like "agenda item contains *Begrüßung* → macro *Licht Einlass*" add ProPresenter macros to the playlist automatically – as an action on the header or as an own slide before/after; each can be unticked before exporting. |
 | **Duplicates** | Finds presentations that exist more than once in ProPresenter (same name incl. "Song (2)"/"Song - Kopie", or same lyrics), shows a Git-style side-by-side diff against the suggested keeper (exact text, slide split, arrangement, formatting) and deletes the selected copies from the library (safety copy in a backup folder; "select identical"/"select all" included). |
 | **Text formatting** | Font, size, colour, bold/italic/uppercase, outline (stroke), shadow (colour, blur, distance, opacity), letter and line spacing – with live preview. |
+| **Fonts** | Detects which fonts are installed on the PC, finds fonts used in presentations that are missing (library `.pro`, `.pro`/PowerPoint files attached to events) and replaces them with the closest installed font – automatically when building a playlist, or on demand for the whole library (originals are backed up first). Custom replacements can be set. |
+| **Tools ("Werkzeuge")** | Standalone helpers: convert PDF/PowerPoint/Keynote into slide images (ZIP) or a ProPresenter presentation, and download videos/audio via yt-dlp (only own or licensed content – you are responsible for YouTube's terms and copyright). |
 | **Self-updating** | The app checks GitHub Releases on start-up and updates itself. |
 
 ## Installation
@@ -56,7 +58,7 @@ A step-by-step guide for end users is included in every release: [`docs/GUIDE.md
 
 ## Usage
 
-### Playlist for a service ("ChurchTools → Ablaufpläne")
+### Playlist for a service ("Gottesdienst → Ablaufplan")
 
 1. Select an event. The service plan appears together with the match for each song:
    green = found, yellow = similar name (please check), red = missing.
@@ -71,12 +73,12 @@ A step-by-step guide for end users is included in every release: [`docs/GUIDE.md
 
 ### Maintaining songs
 
-- **ChurchTools → Lieder-Import:** downloads all `.sng` files (only new/changed ones after the first run).
-- **Lieder → Hochladen:** drop SongSelect or `.sng` files.
-- **Lieder → Freitext:** type or paste lyrics – the format is explained above the text box.
-- **ProPresenter → Export & Formatierung:** select songs, adjust formatting, download a ZIP of `.pro` files
+- **Abgleich → Synchronisieren → ① ChurchTools:** downloads all `.sng` files (only new/changed ones after the first run).
+- **Lieder → Neues Lied → Datei hochladen:** drop SongSelect or `.sng` files.
+- **Lieder → Neues Lied → Text eingeben:** type or paste lyrics – the format is explained above the text box.
+- **Lieder → Formatierung & Export:** select songs, adjust formatting, download a ZIP of `.pro` files
   and import it into ProPresenter.
-- **ProPresenter → Abgleich:** shows the differences between the database and your ProPresenter library.
+- **Abgleich → Synchronisieren → ② ProPresenter:** shows the differences between the database and your ProPresenter library.
 
 ### Data
 

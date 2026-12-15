@@ -21,7 +21,10 @@ a = Analysis(
         *copy_metadata("keyring"),  # keyring finds its backends (system keychain) via the package metadata
     ],
     # songbridge/version.py is written by the build (missing when running from source)
-    hiddenimports=pb2 + ["songbridge.version"] + collect_submodules("keyring.backends"),
+    hiddenimports=pb2 + ["songbridge.version"] + collect_submodules("keyring.backends")
+    # yt-dlp lädt seine ~1000 Extractor-Module dynamisch; collect_submodules ist robuster als sich auf den
+    # mitgelieferten Hook (yt_dlp.__pyinstaller) zu verlassen.
+    + collect_submodules("yt_dlp"),
     # pymupdf >= 2 imports an AI layout module (onnxruntime + model files) that SongBridge does not need
     # (it only renders PDF pages to images). When bundled, its data files were missing and the playlist
     # export crashed. Without the module, pymupdf catches the ImportError itself.
