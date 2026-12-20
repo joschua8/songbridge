@@ -2965,7 +2965,12 @@ function renderUpdate() {
   if (!u) return;
   const bar = $("#update-bar");
   bar.hidden = !(u.available && u.enabled);
-  if (!bar.hidden) {
+  if (!bar.hidden && u.available.migrate) {
+    bar.innerHTML = `<div class="notice ok"><span><b>Neue SongBridge verfügbar.</b> SongBridge ist jetzt ein richtiges Programm mit eigenem Fenster
+      und aktualisiert sich künftig im Hintergrund. Einmal installieren, Lieder, Einstellungen und Anmeldung werden übernommen.
+      Danach diese alte Programmdatei löschen.</span>
+      <a class="btn small primary" href="${esc(u.available.url)}" target="_blank" rel="noopener">Installer herunterladen</a></div>`;
+  } else if (!bar.hidden) {
     bar.innerHTML = `<div class="notice ok"><span>Neue Version <b>${esc(u.available.version)}</b> verfügbar (installiert: ${esc(u.version)}).</span>
       <button class="btn small primary" data-update-install ${u.installing ? "disabled" : ""}>${u.installing ? "Wird installiert …" : "Jetzt aktualisieren"}</button></div>`;
   }
@@ -2979,6 +2984,7 @@ function renderUpdate() {
   $("#s-up-auto").disabled = $("#s-up-check").disabled = !u.enabled;
   const msg = !u.enabled ? `<div class="notice warn">${esc(u.reason)}</div>`
     : u.error ? `<div class="notice warn">${esc(u.error)}</div>`
+    : u.available && u.available.migrate ? `<div class="notice ok">Die neue SongBridge ist verfügbar. <a class="btn small primary" href="${esc(u.available.url)}" target="_blank" rel="noopener">Installer herunterladen</a></div>`
     : u.available ? `<div class="notice ok">Version ${esc(u.available.version)} verfügbar. <button class="btn small primary" data-update-install>Jetzt aktualisieren</button></div>` : "";
   $("#s-up-msg").innerHTML = msg;
 }
