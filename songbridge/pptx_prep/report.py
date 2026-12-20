@@ -73,15 +73,21 @@ def format_report(r) -> str:
             w(f"      bleibt als eigenes Element: {', '.join(s.kept_other)}")
     w("")
 
-    w("3. Animationen (nur gemeldet, nichts umgebaut)")
+    w("3. Animationen")
     w("-" * 40)
+    for orig, first, count, ignored, desc in r.splits:
+        line = (f"  Original-Folie {orig} ({desc}) in {count} Folien aufgeteilt (jetzt Folie {first}–{first + count - 1}): "
+                "eine Folie je Klick, jeweils mit den bis dahin erschienenen Elementen")
+        if ignored:
+            line += f"; {ignored} Hervorhebungs-/Pfad-Effekt(e) lassen sich als Standbild nicht darstellen und entfallen"
+        w(line)
     anim = [s for s in r.slides if s.animation]
     for s in anim:
         line = f"  Folie {s.label}: {s.animation}"
         if s.animation_removed:
             line += f" – {s.animation_removed} Effekt(e) entfernt, weil das animierte Element jetzt im Hintergrund ist"
         w(line)
-    if not anim:
+    if not anim and not r.splits:
         w("  Keine Animationen.")
     w("")
 

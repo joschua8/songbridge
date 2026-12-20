@@ -55,6 +55,7 @@ class Fit:
     overflow_word: bool
     measurable: bool
     max_line: float = 0.0    # breiteste Zeile in pt
+    max_word: float = 0.0    # breitestes Wort inkl. Einzug in pt
 
 
 def measure(paras: list[ParaInfo], box_w_emu: int, box_h_emu: int, bodypr, scale: float = 1.0,
@@ -73,6 +74,7 @@ def measure(paras: list[ParaInfo], box_w_emu: int, box_h_emu: int, bodypr, scale
     overflow = False
     measurable = True
     max_line = 0.0
+    max_word = 0.0
     for pi, para in enumerate(paras):
         width = avail_w - (para.mar_l / EMU_PER_PT)
         first_w = width - para.indent / EMU_PER_PT
@@ -99,6 +101,7 @@ def measure(paras: list[ParaInfo], box_w_emu: int, box_h_emu: int, bodypr, scale
                     cur_w, cur_max, line_w = 0.0, 0.0, width
                 if w_bare > line_w + 0.01:
                     overflow = True
+                max_word = max(max_word, w_bare + (avail_w - line_w))
                 cur_w += w
                 cur_max = max(cur_max, size)
         max_line = max(max_line, cur_w + (para.mar_l + para.indent) / EMU_PER_PT)
@@ -116,7 +119,7 @@ def measure(paras: list[ParaInfo], box_w_emu: int, box_h_emu: int, bodypr, scale
         if pi < len(paras) - 1:
             total += val if kind == "pts" else val * first_size * LINE_FACTOR
     fits = (not overflow or not wrap) and total <= avail_h * (1 + tolerance)
-    return Fit(fits, total, avail_h, avail_w, overflow, measurable, max_line)
+    return Fit(fits, total, avail_h, avail_w, overflow, measurable, max_line, max_word)
 
 
 @dataclass
@@ -159,6 +162,14 @@ def ensure_fits(sp, paras: list[ParaInfo], slide_size: tuple[int, int], min_scal
     ins_w = int_attr(bp, "lIns", DEFAULT_INS["lIns"]) + int_attr(bp, "rIns", DEFAULT_INS["rIns"])
     ins_h = int_attr(bp, "tIns", DEFAULT_INS["tIns"]) + int_attr(bp, "bIns", DEFAULT_INS["bIns"])
 
+    def widen(need_w):
+        nonlocal x, w
+        algn = paras[0].ppr.get("algn", "l") if paras and paras[0].ppr is not None else "l"
+        nw = min(need_w, SW)
+        nx = x - (nw - w) / 2 if algn == "ctr" else (x + w - nw if algn == "r" else x)
+        x, w = max(0, min(nx, SW - nw)), nw
+        res.widened = True
+
     def place(nx, ny, nw, nh):
         off.set("x", str(round(nx)))
         off.set("y", str(round(ny)))
@@ -170,16 +181,7 @@ def ensure_fits(sp, paras: list[ParaInfo], slide_size: tuple[int, int], min_scal
         natural = measure(paras, 10 ** 9, h, bp, 1.0, wrap=False)
         need_w = natural.max_line * EMU_PER_PT / width_safety + ins_w
         if need_w > w and not rotated:
-            algn = paras[0].ppr.get("algn", "l") if paras and paras[0].ppr is not None else "l"
-            nw = min(need_w, SW)
-            if algn == "ctr":
-                nx = x - (nw - w) / 2
-            elif algn == "r":
-                nx = x + w - nw
-            else:
-                nx = x
-            x, w = max(0, min(nx, SW - nw)), nw
-            res.widened = True
+            widen(need_w)
         bp.set("wrap", "square")
 
     def check(scale):
@@ -192,6 +194,10 @@ def ensure_fits(sp, paras: list[ParaInfo], slide_size: tuple[int, int], min_scal
     if not r.measurable:
         place(x, y, w, h)
         return res
+    # 2b. einzelnes Wort breiter als das Feld (würde mitten im Wort umbrechen) -> Feld verbreitern
+    if r.overflow_word and not rotated:
+        widen(r.max_word * EMU_PER_PT / width_safety + ins_w + EMU_PER_PT)
+        r, ok = check(1.0)
     # 3. Feld erhöhen
     if not ok and not rotated and not r.overflow_word:
         need_h = r.height * EMU_PER_PT / height_safety + ins_h

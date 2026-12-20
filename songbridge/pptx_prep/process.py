@@ -39,6 +39,7 @@ class Options:
     fit_height_safety: float = 0.85        # Text darf höchstens 85 % der Feldhöhe brauchen (Reserve für ProPresenter)
     fit_width_safety: float = 0.95         # … und 95 % der Breite
     fit_tolerance: float = 0.03
+    split_animations: bool = True          # Klick-Animationen -> eine Folie je Schritt
     height_px: int = 1080                  # Bildhöhe; Breite nach Seitenverhältnis (16:9 -> 1920)
     image_format: str = "jpeg"             # jpeg | png
     jpeg_quality: int = 90
@@ -67,7 +68,7 @@ class Options:
 @dataclass
 class SlideReport:
     number: int
-    origin: str = ""        # „7 (Schritt 2/4)“ bei aufgeteilten Animationsfolien
+    origin: str = ""        # „Original 7, Schritt 2/4“ (nur wenn abweichend von der Nummer)
     hidden: bool = False
     bg_image: bool = False                                 # Hintergrundbild eingesetzt
     bg_fixed: bool = False                                 # einfarbiger Hintergrund als feste Farbe geschrieben
@@ -97,6 +98,7 @@ class Report:
     slides: list[SlideReport] = field(default_factory=list)
     general: list[str] = field(default_factory=list)
     unrendered: dict = field(default_factory=dict)   # Folie -> IDs, die der Python-Renderer nicht zeichnen konnte
+    splits: list = field(default_factory=list)       # (Original, erste neue Nummer, Schritte, ignoriert, Beschreibung)
 
     def text(self) -> str:
         from .report import format_report
@@ -283,14 +285,41 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
     report.fonts = count_fonts(pkg, resolver)
     log(f"{len(report.fonts)} Schriften gefunden, {sum(1 for f in report.fonts if not f['installed'])} fehlen")
 
+    # Animationen vorher beschreiben (Originalnummern), dann ggf. in Einzelfolien aufteilen
+    described = {part: animations.describe(pkg.xml(part)) for part in pkg.slides()}
+    origin: dict[str, str] = {}
+    split_first: dict = {}
+    split_parts: set[str] = set()
+    if opts.split_animations:
+        splits = animations.split_slides(pkg)
+        split_parts = {p for info in splits for p in info.parts}
+        split_first = {info.parts[0]: info for info in splits}
+        for info in splits:
+            for i, p in enumerate(info.parts, 1):
+                origin[p] = f"Original {info.original}, Schritt {i}/{len(info.parts)}"
+        if splits:
+            log(f"{len(splits)} animierte Folie(n) in Einzelschritte aufgeteilt")
+        orig_no = 0
+        for p in pkg.slides():
+            if p in described:
+                orig_no += 1
+                if p not in split_parts:
+                    origin[p] = f"Original {orig_no}"
+
     slides = pkg.slides()
     plans = []
     for n, part in enumerate(slides, 1):
         chain = SlideChain.of(pkg, part, n)
         sld = pkg.xml(part)
         sr = SlideReport(n, hidden=sld.get("show") in ("0", "false"))
+        o = origin.get(part, "")
+        sr.origin = "" if o == f"Original {n}" else o
         report.slides.append(sr)
-        sr.animation = animations.describe(sld)
+        if part in split_first:
+            info = split_first[part]
+            report.splits.append((info.original, n, len(info.parts), info.ignored, described.get(part, "")))
+        elif part not in split_parts:
+            sr.animation = described.get(part, "")
         tree = find(sld, "p:cSld/p:spTree")
         items = [(el, classify(el)) for el in tree]
         items = [(el, k) for el, k in items if k]
@@ -410,6 +439,9 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
                 if grown:
                     sr.resized.append(_name(frame))
 
+    hidden = sum(animations.finish_hidden(pkg.xml(p)) for p in slides)
+    if hidden:
+        log(f"{hidden} Absatz/Absätze in frühen Animationsschritten ausgeblendet")
     pkg.save(dst)
     log(f"Gespeichert: {dst}")
     return report
