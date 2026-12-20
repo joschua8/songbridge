@@ -1,7 +1,7 @@
 // Rahmen der App: Seitenleiste, Ansichten, ConnectionBar, Update-Hinweis, Sprache und Darstellung.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, ConnectionBar, Sidebar } from "../design-system/components";
+import { Button, ConnectionBar, Icon, Sidebar } from "../design-system/components";
 import { useApi, useAppSettings, useCt, useLibrary } from "./api/hooks";
 import { useBridge, useUpdateStatus } from "./bridge";
 import i18n, { languageFromLocale } from "../i18n";
@@ -98,7 +98,7 @@ function Frame() {
   const syncTodo = Object.values(app.pipe).reduce((n, p) => n + (p?.todo ?? 0), 0);
   const updatePending = update?.state === "ready" || update?.state === "waiting";
   const items = NAV.map((n) => ({
-    id: n.id, icon: n.icon, label: t(`nav.${n.id}`), group: n.foot ? ("foot" as const) : ("main" as const),
+    id: n.id, icon: n.icon, label: t(`nav.${n.id}`), group: n.group === "foot" ? "foot" : t(`nav.group.${n.group}`),
     extra: n.id === "sync" && syncTodo > 0 ? <span className="nav-count" title={t("nav.syncOpen", { count: syncTodo })}>{syncTodo}</span>
       : n.id === "settings" && updatePending ? <span className="nav-dot" role="img" aria-label={t("update.title")} /> : undefined,
   }));
@@ -106,6 +106,7 @@ function Frame() {
   return (
     <div className="app sb-root">
       <Sidebar label={t("nav.label")} items={items} value={activeNav} onChange={(id) => app.openNav(id as NavId)}
+        status={<SideStatus />}
         footer={update ? <span className="version">{t("nav.version", { version: update.current })}</span> : null} />
       <main className="content">
         {NAV.map((n) => (app.visited.has(n.id) || activeNav === n.id) && (
@@ -113,6 +114,27 @@ function Frame() {
         ))}
       </main>
       <UpdateToast />
+    </div>
+  );
+}
+
+/** Anmeldestatus unten in der Seitenleiste: ChurchTools und ProPresenter, jeweils Symbol und Wort. Klick -> Einstellungen. */
+function SideStatus() {
+  const { t } = useTranslation();
+  const app = useApp();
+  const ct = useCt();
+  const lib = useLibrary();
+  const ppOk = Boolean(lib.data?.songDirOk);
+  const row = (name: string, ok: boolean, detail: string) => (
+    <button type="button" className={ok ? "side-status is-ok" : "side-status"} title={`${name}: ${detail}`} onClick={() => app.go("settings")}>
+      <Icon name={ok ? "check" : "alert"} size={14} />
+      <span className="side-status-text"><b>{name}</b><span>{detail}</span></span>
+    </button>
+  );
+  return (
+    <div className="side-status-list" aria-label={t("conn.label")}>
+      {row("ChurchTools", ct.loggedIn, ct.loggedIn ? ct.user || t("conn.loggedIn") : t("conn.notLoggedIn"))}
+      {row("ProPresenter", ppOk, !lib.data ? t("conn.checking") : ppOk ? t("conn.library", { count: lib.data.songDirCount }) : t("conn.noLibrary"))}
     </div>
   );
 }

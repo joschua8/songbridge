@@ -16,13 +16,19 @@
     "plan": "Service plan",
     "songs": "Library",
     "new": "New song",
-    "export": "Export",
+    "export": "Formatting & export",
     "sync": "Sync",
-    "tools": "Tools",
+    "tools": "Media & fonts",
     "settings": "Settings",
     "syncOpen_one": "{{count}} open task",
     "syncOpen_other": "{{count}} open tasks",
-    "version": "Version {{version}}"
+    "version": "Version {{version}}",
+    "group": {
+      "service": "Service",
+      "songs": "Songs",
+      "sync": "Sync",
+      "tools": "Tools"
+    }
   },
   "conn": {
     "label": "Connection",
@@ -32,7 +38,8 @@
     "library_one": "{{count}} song",
     "library_other": "{{count}} songs",
     "noLibrary": "No library",
-    "toSettings": "Go to settings"
+    "toSettings": "Go to settings",
+    "loggedIn": "Signed in"
   },
   "update": {
     "title": "Update ready",
@@ -190,7 +197,7 @@
     "ctNote": "This song comes from ChurchTools. Your change is kept when syncing."
   },
   "export": {
-    "title": "Export",
+    "title": "Formatting & export",
     "lead": "Choose songs, set the formatting and export them as ProPresenter files.",
     "filter": "Filter songs",
     "selected": "{{count}} of {{total}} selected",
@@ -569,7 +576,7 @@
     }
   },
   "tools": {
-    "title": "Tools",
+    "title": "Media & fonts",
     "lead": "Helpers around ProPresenter: slides from documents, videos, PowerPoint and fonts.",
     "na": "This tool is not available in this version.",
     "naShort": "Not available",

@@ -5,14 +5,16 @@ import type { IconName } from "../design-system/components";
 export type ViewId = "plan" | "songs" | "upload" | "freetext" | "export" | "import" | "ppdiff" | "dupes" | "tools" | "settings";
 export type NavId = "plan" | "songs" | "new" | "export" | "sync" | "tools" | "settings";
 
-export const NAV: { id: NavId; icon: IconName; views: ViewId[]; foot?: boolean }[] = [
-  { id: "plan", icon: "calendar", views: ["plan"] },
-  { id: "songs", icon: "music", views: ["songs"] },
-  { id: "new", icon: "plus", views: ["upload", "freetext"] },
-  { id: "export", icon: "slides", views: ["export"] },
-  { id: "sync", icon: "sync", views: ["import", "ppdiff", "dupes"] },
-  { id: "tools", icon: "tools", views: ["tools"] },
-  { id: "settings", icon: "settings", views: ["settings"], foot: true },
+export type NavGroup = "service" | "songs" | "sync" | "tools" | "foot";
+/** Seitenleiste wie in der bisherigen Oberfläche: Gottesdienst, Lieder, Abgleich, Werkzeuge; Einstellungen unten. */
+export const NAV: { id: NavId; icon: IconName; views: ViewId[]; group: NavGroup }[] = [
+  { id: "plan", icon: "calendar", views: ["plan"], group: "service" },
+  { id: "songs", icon: "music", views: ["songs"], group: "songs" },
+  { id: "new", icon: "plus", views: ["upload", "freetext"], group: "songs" },
+  { id: "export", icon: "slides", views: ["export"], group: "songs" },
+  { id: "sync", icon: "sync", views: ["import", "ppdiff", "dupes"], group: "sync" },
+  { id: "tools", icon: "tools", views: ["tools"], group: "tools" },
+  { id: "settings", icon: "settings", views: ["settings"], group: "foot" },
 ];
 const ALL_VIEWS = NAV.flatMap((n) => n.views);
 export const navOf = (v: ViewId): NavId => NAV.find((n) => n.views.includes(v))!.id;
