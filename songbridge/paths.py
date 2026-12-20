@@ -1,6 +1,6 @@
 """Speicherorte – im Quellcode-Ordner oder als gepacktes Programm (PyInstaller).
 
-  * RES_DIR:  mitgelieferte, nur lesbare Dateien (songbridge/web/, songbridge/resources/)
+  * RES_DIR:  mitgelieferte, nur lesbare Dateien (songbridge/resources/, songbridge/i18n/)
   * DATA_DIR: Lieder, Einstellungen, Sicherungen. Beim Start aus dem Quellcode der Projektordner (über songbridge/),
               im gepackten Programm ~/SongBridge (änderbar über SONGBRIDGE_DATA;
               ein vorhandenes ~/Liedbruecke bzw. ~/Liederverwaltung von früheren Namen wird weiter benutzt).
@@ -15,7 +15,7 @@ from pathlib import Path
 
 FROZEN = bool(getattr(sys, "frozen", False))
 _PKG_DIR = Path(__file__).resolve().parent
-# PyInstaller legt die Dateien unter _MEIPASS mit derselben Ordnerstruktur ab (songbridge/web …).
+# PyInstaller legt die Dateien unter _MEIPASS mit derselben Ordnerstruktur ab (songbridge/resources …).
 RES_DIR = Path(sys._MEIPASS) / "songbridge" if FROZEN else _PKG_DIR
 
 _env = next((os.environ[k] for k in ("SONGBRIDGE_DATA", "LIEDBRUECKE_DATA", "LIEDERVERWALTUNG_DATA")

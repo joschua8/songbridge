@@ -20,9 +20,9 @@ const hooks = (busy: boolean[] = []) => ({ autoEnabled: async () => true, busy: 
 
 describe("UpdateController", () => {
   it("ohne Plattform-Updater: abgeschaltet mit Grund", async () => {
-    const c = new UpdateController("0.0.0-dev.1", null, hooks(), "Entwickler-Build");
+    const c = new UpdateController("0.0.0-dev.1", null, hooks(), "dev");
     await c.check();
-    expect(c.status).toMatchObject({ state: "disabled", reason: "Entwickler-Build" });
+    expect(c.status).toMatchObject({ state: "disabled", reason: "dev" });
   });
 
   it("kein Update: idle mit Zeitpunkt", async () => {

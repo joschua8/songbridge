@@ -34,6 +34,7 @@ from urllib.parse import quote
 
 from flask import Blueprint, jsonify, request, send_file
 
+from songbridge import i18n
 from songbridge.paths import DATA_DIR
 from songbridge.propresenter import playlist
 
@@ -44,8 +45,8 @@ SLIDE_SUFFIXES = {".pdf", ".pptx", ".ppt", ".key"}
 JOB_LIMIT = 20
 
 
-def _error(message: str, status: int = 400):
-    return jsonify({"error": message}), status
+def _error(code: str, status: int = 400, **params):
+    return jsonify({"error": i18n.payload(code, **params)}), status
 
 
 def download_dir() -> Path:
@@ -96,19 +97,19 @@ def info():
 def slides():
     upload = request.files.get("file")
     if upload is None or not upload.filename:
-        return _error("Bitte eine Datei auswählen (PDF, PowerPoint oder Keynote).")
+        return _error("tools.needFile")
     suffix = Path(upload.filename).suffix.lower()
     if suffix not in SLIDE_SUFFIXES:
-        return _error("Dieses Dateiformat wird nicht unterstützt. Erlaubt sind PDF, PPTX, PPT und KEY.")
+        return _error("tools.badType")
     output = (request.form.get("output") or "zip").lower()
     if output not in ("zip", "pro"):
-        return _error("Unbekannte Ausgabe (erlaubt: zip, pro).")
+        return _error("tools.badOutput")
     try:
         width = max(640, min(3840, int(request.form.get("width") or 1920)))
     except ValueError:
-        return _error("Ungültige Breite.")
+        return _error("tools.badWidth")
     if (request.content_length or 0) > MAX_UPLOAD + 1024 * 1024:
-        return _error("Die Datei ist zu groß (höchstens 200 MB).")
+        return _error("tools.tooLarge")
 
     stem = _safe_name(Path(upload.filename).stem)
     with tempfile.TemporaryDirectory(prefix="songbridge-folien-") as tmp:
@@ -116,7 +117,7 @@ def slides():
         src = tmp_dir / f"{stem}{suffix}"
         upload.save(src)
         if src.stat().st_size > MAX_UPLOAD:
-            return _error("Die Datei ist zu groß (höchstens 200 MB).")
+            return _error("tools.tooLarge")
         out_dir = tmp_dir / "bilder"
         try:
             if suffix == ".pdf":
@@ -127,9 +128,9 @@ def slides():
                     # Umweg über das PDF, das slides_to_images ablegt, ist nicht garantiert -> Bilder neu skalieren
                     images = _rescale(images, width)
         except RuntimeError as exc:
-            return _error(f"Die Folien konnten nicht umgewandelt werden: {exc}", 500)
+            return _error("tools.convertFailed", 500, error=exc)
         except Exception as exc:  # noqa: BLE001 – defekte Dateien lösen verschiedenste Fehler aus
-            return _error(f"Die Datei konnte nicht gelesen werden: {exc}", 400)
+            return _error("tools.readFailed", 400, error=exc)
 
         if output == "zip":
             buf = io.BytesIO()
@@ -154,7 +155,7 @@ def slides():
             pres = playlist.media_presentation(stem, media, root)
             data = pres.SerializeToString()
         except Exception as exc:  # noqa: BLE001
-            return _error(f"Die Präsentation konnte nicht erstellt werden: {exc}", 500)
+            return _error("tools.proFailed", 500, error=exc)
         resp = send_file(io.BytesIO(data), mimetype="application/octet-stream", as_attachment=True,
                          download_name=f"{stem}.pro")
         # HTTP-Header sind latin-1: Hinweis prozentkodiert (UTF-8), die Oberfläche zeigt ihn mit decodeURIComponent
@@ -186,16 +187,16 @@ def _friendly_error(exc: Exception) -> str:
     low = text.lower()
     if any(k in low for k in ("unable to download", "urlopen error", "name or service", "getaddrinfo", "timed out",
                               "connection", "proxy", "tunnel", "network is unreachable")):
-        return "Keine Verbindung zum Server. Bitte Internetverbindung und Adresse prüfen."
+        return i18n.t("yt.noConnection")
     if "unsupported url" in low:
-        return "Diese Adresse wird nicht unterstützt."
+        return i18n.t("yt.unsupported")
     if "private video" in low or "sign in" in low:
-        return "Das Video ist privat oder erfordert eine Anmeldung."
+        return i18n.t("yt.private")
     if "video unavailable" in low or "not available" in low:
-        return "Das Video ist nicht verfügbar."
+        return i18n.t("yt.unavailable")
     if "ffmpeg" in low:
-        return "ffmpeg wird für dieses Format benötigt, wurde aber nicht gefunden."
-    return f"Der Download ist fehlgeschlagen: {text[:300]}"
+        return i18n.t("yt.needFfmpeg")
+    return i18n.t("yt.failed", error=text[:300])
 
 
 def _format_for(mode: str, quality: str, has_ffmpeg: bool) -> str:
@@ -298,18 +299,18 @@ def youtube_start():
     body = request.get_json(silent=True) or {}
     url = str(body.get("url") or "").strip()
     if not re.match(r"^https?://\S+$", url, re.IGNORECASE):
-        return _error("Bitte eine gültige Internetadresse (http:// oder https://) eingeben.")
+        return _error("yt.badUrl")
     mode = body.get("mode") or "video"
     quality = str(body.get("quality") or "best")
     if mode not in ("video", "audio"):
-        return _error("Unbekannter Modus (erlaubt: video, audio).")
+        return _error("yt.badMode")
     if quality not in ("best", "1080", "720"):
-        return _error("Unbekannte Qualität (erlaubt: best, 1080, 720).")
+        return _error("yt.badQuality")
     if _ytdlp() is None:
-        return _error("yt-dlp ist nicht installiert (pip install yt-dlp).", 500)
+        return _error("yt.missing", 500)
     with _jobs_lock:
         if any(j["status"] in ("queued", "running") for j in _jobs.values()):
-            return _error("Es läuft bereits ein Download. Bitte warten, bis er fertig ist.", 409)
+            return _error("yt.busy", 409)
         job_id = uuid.uuid4().hex[:12]
         _jobs[job_id] = {"id": job_id, "status": "queued", "progress": 0, "title": None, "filename": None,
                          "path": None, "error": None, "speed": None, "eta": None}
@@ -321,7 +322,7 @@ def youtube_start():
 
 def _job_or_404(job_id: str):
     job = _jobs.get(job_id)
-    return (job, None) if job else (None, _error("Download nicht gefunden.", 404))
+    return (job, None) if job else (None, _error("yt.notFound", 404))
 
 
 @bp.get("/youtube/<job_id>")
@@ -336,7 +337,7 @@ def youtube_file(job_id: str):
     if err:
         return err
     if job["status"] != "done" or not job.get("path") or not Path(job["path"]).is_file():
-        return _error("Die Datei ist noch nicht fertig oder nicht mehr vorhanden.", 404)
+        return _error("yt.notReady", 404)
     return send_file(job["path"], as_attachment=True, download_name=Path(job["path"]).name)
 
 
@@ -347,12 +348,12 @@ def youtube_reveal(job_id: str):
         return err
     path = Path(job["path"]) if job.get("path") else None
     if path is None or not path.exists():
-        return _error("Die Datei ist nicht mehr vorhanden.", 404)
+        return _error("yt.gone", 404)
     try:
         if sys.platform == "darwin":
             subprocess.Popen(["open", "-R", str(path)])
         elif sys.platform.startswith("win"):
             subprocess.Popen(["explorer", f"/select,{path}"])
     except OSError as exc:
-        return _error(f"Der Ordner konnte nicht geöffnet werden: {exc}", 500)
+        return _error("tools.revealFailed", 500, error=exc)
     return jsonify({"ok": True})

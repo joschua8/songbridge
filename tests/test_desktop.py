@@ -54,13 +54,17 @@ def test_preflight_from_app(client):
     assert desktop.TOKEN_HEADER in resp.headers["Access-Control-Allow-Headers"]
 
 
-def test_cookie_login_for_legacy_ui(client):
-    assert client.get("/?token=falsch").status_code == 403
-    resp = client.get(f"/?token={TOKEN}")
-    assert resp.status_code == 302
-    assert desktop.TOKEN_COOKIE in resp.headers["Set-Cookie"]
-    assert "HttpOnly" in resp.headers["Set-Cookie"]
-    assert client.get("/api/config").status_code == 200  # Cookie wird mitgeschickt
+def test_no_cookie_or_query_login(client):
+    assert client.get(f"/?token={TOKEN}").status_code == 403
+    client.set_cookie("songbridge_token", TOKEN)
+    assert client.get("/api/config").status_code == 403
+
+
+def test_exposes_result_headers(client):
+    resp = client.get("/api/config", headers={desktop.TOKEN_HEADER: TOKEN, "Origin": desktop.APP_ORIGIN})
+    exposed = resp.headers["Access-Control-Expose-Headers"]
+    for h in ("Content-Disposition", "X-Export-Failed", "X-Playlist-Notes", "X-Playlist-Items", "X-Report"):
+        assert h in exposed
 
 
 def test_busy_counts_running_requests(client):
