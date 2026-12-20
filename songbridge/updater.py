@@ -66,6 +66,21 @@ def asset_name() -> str:
     return ""  # Linux, Intel-Macs: keine Release-Pakete (mehr)
 
 
+def installer_asset(assets: list[dict]) -> dict | None:
+    """Installer der neuen Desktop-App (Electron) für diese Plattform, falls das Release einen enthält.
+
+    Ab dem Umstieg enthalten Releases statt der ZIP mit der Programmdatei einen Installer
+    (Windows: „SongBridge-Setup-<Version>.exe“, macOS: „SongBridge-<Version>-mac-arm64.dmg“).
+    Diesen kann die alte Programmdatei nicht selbst einspielen – sie zeigt dann einen Link."""
+    for a in assets:
+        name = (a.get("name") or "").lower()
+        if sys.platform.startswith("win") and name.startswith("songbridge") and name.endswith(".exe"):
+            return a
+        if sys.platform == "darwin" and name.endswith(".dmg"):
+            return a
+    return None
+
+
 def _apple_silicon() -> bool:
     return platform.machine().lower() in ("arm64", "aarch64")
 
@@ -113,9 +128,14 @@ class Updater:
                 self.error, self.checked_at = str(exc), time.time()
             return None
         version = (rel.get("tag_name") or "").lstrip("v")
-        asset = next((a for a in rel.get("assets") or [] if a.get("name") == asset_name()), None)
+        assets = rel.get("assets") or []
+        installer = installer_asset(assets)
+        asset = None if installer else next((a for a in assets if a.get("name") == asset_name()), None)
         latest = None
-        if asset and version_tuple(version) > version_tuple(self.installed or VERSION):
+        if installer:  # Umstieg auf die Desktop-App: nur Hinweis mit Link, nicht selbst installieren
+            latest = {"version": version, "url": installer.get("browser_download_url"), "size": installer.get("size") or 0,
+                      "notes": "", "page": rel.get("html_url") or "", "migrate": True}
+        elif asset and version_tuple(version) > version_tuple(self.installed or VERSION):
             latest = {"version": version, "url": asset.get("browser_download_url"), "size": asset.get("size") or 0,
                       "notes": (rel.get("body") or "").strip()[:2000], "page": rel.get("html_url") or ""}
         with self.lock:
@@ -145,6 +165,8 @@ class Updater:
         ok, why = can_update()
         if not ok:
             raise UpdateError(why)
+        if latest.get("migrate"):
+            raise UpdateError("Die neue SongBridge wird mit einem Installer eingerichtet. Bitte den Link im Hinweis benutzen.")
         exe = Path(sys.executable).resolve()
         with tempfile.TemporaryDirectory(prefix="lv-update-") as tmp:
             archive = Path(tmp) / "update.zip"

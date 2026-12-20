@@ -31,24 +31,21 @@ ProPresenter presentations and turns a service plan into a ready-to-use ProPrese
 | **Text formatting** | Font, size, colour, bold/italic/uppercase, outline (stroke), shadow (colour, blur, distance, opacity), letter and line spacing – with live preview. |
 | **Fonts** | Detects which fonts are installed on the PC, finds fonts used in presentations that are missing (library `.pro`, `.pro`/PowerPoint files attached to events) and replaces them with the closest installed font – automatically when building a playlist, or on demand for the whole library (originals are backed up first). Custom replacements can be set. |
 | **Tools ("Werkzeuge")** | Standalone helpers: convert PDF/PowerPoint/Keynote into slide images (ZIP) or a ProPresenter presentation, and download videos/audio via yt-dlp (only own or licensed content – you are responsible for YouTube's terms and copyright). |
-| **Self-updating** | The app checks GitHub Releases on start-up and updates itself. |
+| **Self-updating** | The app downloads new versions from GitHub Releases in the background and asks to restart. |
 
 ## Installation
 
-1. Download the matching ZIP from [**Releases**](../../releases/latest):
-   - `SongBridge-Windows.zip`
-   - `SongBridge-macOS-AppleSilicon.zip` (Macs with M1/M2/M3/M4)
+Download the installer from [**Releases**](../../releases/latest):
 
-   Macs with an Intel processor are no longer supported by the pre-built releases; you can still
-   [run SongBridge from source](#running-from-source).
-2. Unzip it and put the program file into a folder you are allowed to write to (Desktop, Applications …) –
-   otherwise it cannot update itself.
-3. Start it:
-   - **Windows:** double-click `SongBridge.exe`. If you see "Windows protected your PC":
-     "More info" → "Run anyway".
-   - **macOS:** the first time use **right-click → Open** (the app is not signed by Apple).
-4. Your browser opens the user interface (`http://127.0.0.1:5005`). Keep the terminal window open –
-   closing it quits the app.
+- **Windows:** `SongBridge-Setup-<version>.exe` – installs for the current user, no administrator rights needed.
+  If you see "Windows protected your PC": "More info" → "Run anyway" (only on the first install).
+- **macOS (Apple Silicon):** `SongBridge-<version>-mac-arm64.dmg` – drag SongBridge into Applications and open it
+  the first time with **right-click → Open** (the app is not notarized by Apple).
+
+SongBridge is a desktop app (Electron) with the Python backend bundled – nothing else needs to be installed.
+It downloads updates in the background and shows "Update bereit" (update ready) with a restart button; if you
+choose "later", the update is installed when you quit. Macs with an Intel processor are no longer supported by
+the pre-built releases; you can still [run SongBridge from source](#running-from-source).
 
 For PowerPoint files attached to a service plan you need [LibreOffice](https://www.libreoffice.org) (free) or –
 on Windows only – an installed Microsoft PowerPoint. Images, videos and audio work without it.
@@ -105,27 +102,42 @@ python3 -m venv .venv
 
 On macOS you can also double-click `SongBridge.command`.
 
-### Building the stand-alone app
+### Running the desktop app from source
+
+```sh
+cd app
+npm install
+npm run dev        # builds and starts Electron; the backend runs as `python -m songbridge --desktop`
+```
+
+Set `SONGBRIDGE_PYTHON` if your Python with the requirements is not `python3` (e.g. `../.venv/bin/python`).
+`npm run typecheck`, `npm run lint` and `npm test` check the app, `python -m pytest tests` the backend.
+
+### Building the installers
 
 ```sh
 pip install pyinstaller
-pyinstaller --noconfirm --clean packaging/SongBridge.spec   # -> dist/SongBridge(.exe)
+pyinstaller --noconfirm --clean packaging/backend.spec      # -> dist/songbridge-backend/
+cd app && npm run dist                                     # -> app/release/
 ```
 
-Every push to `master` is built by GitHub Actions for Windows and macOS (Apple Silicon) and published as a
-GitHub Release; the app updates itself from there.
+Work happens on `develop`; pushes there are built and tested by GitHub Actions (installers as artifacts).
+Only a push or merge to `master` is published as a GitHub Release, which the installed apps update from.
+Plan and architecture: [`docs/desktop-app/`](docs/desktop-app/).
 
 ### Project layout
 
 ```
 songbridge/
-  app.py                 Flask web server + API for the browser UI
+  app.py                 Flask web server + API for the UI
+  desktop.py             start as background service of the desktop app (port, token, stdin watch)
   churchtools.py         ChurchTools REST client, song import with change detection
   songs/                 SongBeamer (.sng) and SongSelect parsing, free-text parser
   propresenter/          .pro export, .proPlaylist builder, library sync, protobuf definitions
   web/index.html         the whole user interface (single page)
-  updater.py             self-update from GitHub Releases
-packaging/               PyInstaller spec and entry point
+  updater.py             self-update of the old single-file program (until the new UI replaces it)
+app/                     desktop app: Electron main process, preload, React UI, design system, updater
+packaging/               PyInstaller spec of the backend and entry point
 docs/                    end-user guide (English + German)
 ```
 

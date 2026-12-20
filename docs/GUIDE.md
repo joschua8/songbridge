@@ -1,36 +1,51 @@
 # SongBridge – Getting started
 
-SongBridge is a single program file; you do not need to install Python.
-After starting it, your browser opens the user interface (http://127.0.0.1:5005).
-Keep the terminal window open while you work – closing it quits the program.
+SongBridge is a program with its own window. Nothing else needs to be installed, not even Python.
+Closing the window quits SongBridge.
 
 The user interface is in German. The most important menu entries are translated in brackets below.
 
+## Windows
+
+1. Download `SongBridge-Setup-<version>.exe` from [Releases](https://github.com/joschua8/songbridge/releases/latest)
+   and double-click it.
+2. If "Windows protected your PC" appears: "More info" → "Run anyway". This only happens on the first install
+   because the program is not signed.
+3. SongBridge installs for your user (no administrator rights) and adds shortcuts to the desktop and the Start menu.
+
 ## macOS
 
-1. Unzip the ZIP file and put `SongBridge` somewhere, e.g. into "Applications".
-2. On the **first start** use **right-click → Open** and confirm with "Open"
-   (the program is not signed by Apple, so macOS asks).
-   If macOS still refuses: System Settings → Privacy & Security → "Open Anyway".
-   Or once in Terminal:
-   `xattr -d com.apple.quarantine /path/to/SongBridge`
-3. From then on a double-click is enough.
+1. Download `SongBridge-<version>-mac-arm64.dmg` from [Releases](https://github.com/joschua8/songbridge/releases/latest),
+   open it and drag SongBridge into "Applications".
+2. Start it the **first time** with **right-click → Open** and confirm "Open" (the program is not registered with
+   Apple, so macOS asks). If macOS still refuses: System Settings → Privacy & Security → "Open Anyway".
+3. After that, a click in the Dock or Launchpad is enough.
 
 Pre-built versions are only available for Macs with Apple Silicon (M1/M2/M3/M4, from late 2020).
 Apple menu → "About This Mac" shows which chip your Mac has.
 
-## Windows
+## Switching from the old version
 
-1. Unzip the ZIP file and double-click `SongBridge.exe`.
-2. If "Windows protected your PC" appears: "More info" → "Run anyway".
+The previous SongBridge was a single program file that opened your browser. It shows the banner
+"Neue SongBridge verfügbar" (new SongBridge available) with the button "Installer herunterladen" (download installer).
+Install once as described above, then delete the old program file. Songs, settings and the ChurchTools login are
+kept because both versions use the same data folder.
 
 ## Updates
 
-The program updates itself: on start-up it checks GitHub for a newer version, downloads it, replaces the
-program file and restarts. If it keeps running for a long time, a banner "Neue Version … verfügbar" (new version
-available) with the button "Jetzt aktualisieren" (update now) appears at the top. You can switch this off and check
-manually under **Einstellungen → Programm-Updates** (Settings → Program updates). For this to work, the program
-file must be in a folder you are allowed to write to (e.g. Desktop, Downloads, Applications).
+SongBridge checks for a new version shortly after starting and every 6 hours, and downloads it in the background.
+When it is ready, "Update bereit" (update ready) appears in the bottom right corner:
+
+- "Neu starten" (restart) installs the new version right away. If a longer action is running (e.g. a playlist is
+  being built), SongBridge waits until it has finished.
+- "Später" (later) hides the notice. A dot next to "Einstellungen" (settings) reminds you, and the update is
+  installed automatically the next time you quit.
+
+Turn updates off or check manually under **Einstellungen → Programm-Updates** (Settings → Program updates) or
+with "Nach Updates suchen" (check for updates) in the menu. On a Mac, SongBridge must be in a folder you can write
+to (e.g. "Applications"), otherwise it only offers the new version as a download.
+
+Logs for troubleshooting are in the data folder under `logs/` (menu "Hilfe → Protokolle öffnen").
 
 ## Where is my data?
 
