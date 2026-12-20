@@ -7,8 +7,6 @@ ProPresenter presentations and turns a service plan into a ready-to-use ProPrese
 > SongBridge is a private project and is not affiliated with ChurchTools (ECGroup) or
 > Renewed Vision (ProPresenter).
 >
-> The user interface is currently in **German**, since ChurchTools is mainly used by churches in
-> German-speaking countries.
 
 ---
 
