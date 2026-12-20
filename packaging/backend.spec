@@ -1,6 +1,9 @@
-# PyInstaller configuration: a single program file "SongBridge" (or .exe on Windows).
-#   pip install pyinstaller && pyinstaller packaging/SongBridge.spec   ->  dist/SongBridge
-# (run from the project folder)
+# PyInstaller configuration for the background service of the desktop app (Electron):
+# a folder dist/songbridge-backend/ with the program "songbridge-backend" (.exe on Windows) and its libraries.
+#   pip install pyinstaller && pyinstaller packaging/backend.spec   ->  dist/songbridge-backend/
+# (run from the project folder). electron-builder copies the folder into the app (extraResources "backend").
+# "onedir" instead of a single file: starts faster (nothing to unpack on every start) and the app's own updater
+# replaces the whole app, so the one-file self-update tricks are not needed.
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_submodules, copy_metadata
@@ -39,9 +42,11 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
-    name="SongBridge",
-    console=True,  # the window shows address/data folder; closing it quits the program
+    [],
+    exclude_binaries=True,
+    name="songbridge-backend",
+    # A console program, but the app starts it hidden (windowsHide). It needs stdout for the "ready" line.
+    console=True,
     upx=False,
 )
+coll = COLLECT(exe, a.binaries, a.datas, name="songbridge-backend", upx=False)

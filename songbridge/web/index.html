@@ -2960,7 +2960,39 @@ async function ctLogin() {
 /* ---------------- Updates ---------------- */
 let upState = null;
 
+// In der Desktop-App (Electron) sucht und installiert die App selbst; der Hinweis „Update bereit“ kommt von dort.
+const desktop = window.songbridge;
+let deskUp = null;
+const DESK_STATE = {disabled: "Abgeschaltet", idle: "Aktuell", checking: "Suche …", downloading: "Wird geladen …",
+  ready: "Bereit zum Neustart", waiting: "Wartet auf laufende Aktion", manual: "Neue Version verfügbar", error: "Fehler"};
+
+function renderDesktopUpdate() {
+  const d = deskUp;
+  $("#update-bar").hidden = true;
+  if (!d || !$("#s-up")) return;
+  const when = d.checkedAt ? new Date(d.checkedAt).toLocaleString("de-DE") : "noch nicht";
+  const state = DESK_STATE[d.state] + (d.state === "downloading" && d.progress ? ` ${d.progress} %` : "");
+  $("#s-up").innerHTML = `<span>Installiert</span><span>${esc(d.current)}</span>
+    <span>Status</span><span>${esc(state)}${d.version && d.state !== "idle" ? ` (${esc(d.version)})` : ""}</span>
+    <span>Geprüft</span><span>${esc(when)}</span>`;
+  $("#s-up-auto").checked = !!(upState ? upState.auto : true);
+  $("#s-up-auto").disabled = $("#s-up-check").disabled = d.state === "disabled";
+  $("#s-up-auto").parentElement.lastChild.textContent = " Automatisch im Hintergrund aktualisieren";
+  $("#s-up-msg").innerHTML = d.state === "disabled" ? `<div class="notice warn">${esc(d.reason || "")}</div>`
+    : d.state === "error" ? `<div class="notice warn">${esc(d.error || "")}</div>`
+    : d.state === "manual" ? `<div class="notice ok">Version ${esc(d.version)} ist verfügbar. SongBridge darf sich hier nicht selbst ersetzen.
+        <a class="btn small primary" href="${esc(d.manualUrl)}" target="_blank" rel="noopener">Herunterladen</a></div>`
+    : d.state === "ready" ? `<div class="notice ok">Version ${esc(d.version)} ist geladen. <button class="btn small primary" data-desktop-restart>Neu starten</button></div>`
+    : "";
+}
+if (desktop) {
+  desktop.update.onStatus(d => { deskUp = d; renderDesktopUpdate(); });
+  desktop.update.status().then(d => { deskUp = d; renderDesktopUpdate(); });
+  document.addEventListener("click", e => { if (e.target.closest("[data-desktop-restart]")) desktop.update.restartNow(); });
+}
+
 function renderUpdate() {
+  if (desktop) return renderDesktopUpdate();
   const u = upState;
   if (!u) return;
   const bar = $("#update-bar");
@@ -3026,6 +3058,7 @@ document.addEventListener("click", e => {
   if (b) installUpdate(b);
 });
 $("#s-up-check").onclick = async () => {
+  if (desktop) { await desktop.update.check(); return; }
   $("#s-up-check").disabled = true;
   try { upState = await api("/api/update/check", {method: "POST", body: {}}); renderUpdate(); }
   catch (err) { $("#s-up-msg").innerHTML = `<div class="notice error">${esc(err.message)}</div>`; }

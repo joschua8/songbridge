@@ -2,37 +2,53 @@
 
 *English version: [GUIDE.md](GUIDE.md)*
 
-SongBridge ist ein einzelnes Programm, eine Python-Installation braucht es nicht.
-Nach dem Start öffnet sich der Browser mit der Oberfläche (http://127.0.0.1:5005).
-Das Terminal-Fenster dabei offen lassen; wenn man es schließt, wird das Programm beendet.
-
-## macOS
-
-1. ZIP entpacken, die Datei `SongBridge` z. B. in den Ordner „Programme“ legen.
-2. Beim **ersten Start** mit **Rechtsklick → Öffnen** starten und „Öffnen“ bestätigen
-   (das Programm ist nicht bei Apple signiert, deshalb fragt macOS nach).
-   Falls macOS das Öffnen trotzdem verweigert: Systemeinstellungen → Datenschutz & Sicherheit →
-   „Dennoch öffnen“. Oder im Terminal einmalig:
-   `xattr -d com.apple.quarantine /Pfad/zu/SongBridge`
-3. Danach reicht ein Doppelklick.
-
-Fertige Programmversionen gibt es nur für Macs mit **Apple Silicon** (ab Ende 2020, M1/M2/M3/M4).
-Unter Apple-Menü → „Über diesen Mac“ steht, welcher Chip verbaut ist. Für Macs mit Intel-Prozessor werden
-keine neuen Versionen mehr gebaut.
+SongBridge ist ein Programm mit eigenem Fenster. Außer SongBridge selbst muss nichts installiert werden,
+auch kein Python. Schließt du das Fenster, wird SongBridge beendet.
 
 ## Windows
 
-1. ZIP entpacken, `SongBridge.exe` doppelklicken.
+1. Bei [Releases](https://github.com/joschua8/songbridge/releases/latest) die Datei
+   `SongBridge-Setup-<Version>.exe` herunterladen und doppelklicken.
 2. Falls „Der Computer wurde durch Windows geschützt“ erscheint: „Weitere Informationen“ →
-   „Trotzdem ausführen“.
+   „Trotzdem ausführen“. Das kommt nur bei der ersten Installation, weil das Programm nicht signiert ist.
+3. SongBridge installiert sich für deinen Benutzer (ohne Administratorrechte) und legt eine Verknüpfung
+   auf dem Desktop und im Startmenü an.
+
+## macOS
+
+1. Bei [Releases](https://github.com/joschua8/songbridge/releases/latest) die Datei
+   `SongBridge-<Version>-mac-arm64.dmg` herunterladen, öffnen und SongBridge in den Ordner „Programme“ ziehen.
+2. Beim **ersten Start** mit **Rechtsklick → Öffnen** starten und „Öffnen“ bestätigen
+   (das Programm ist nicht bei Apple registriert, deshalb fragt macOS nach).
+   Falls macOS das Öffnen trotzdem verweigert: Systemeinstellungen → Datenschutz & Sicherheit →
+   „Dennoch öffnen“.
+3. Danach reicht ein Klick im Dock oder im Launchpad.
+
+Fertige Programmversionen gibt es nur für Macs mit **Apple Silicon** (ab Ende 2020, M1/M2/M3/M4).
+Unter Apple-Menü → „Über diesen Mac“ steht, welcher Chip verbaut ist.
+
+## Umstieg von der alten Version
+
+Die frühere SongBridge war eine einzelne Programmdatei, die den Browser geöffnet hat. Sie zeigt oben den
+Hinweis **„Neue SongBridge verfügbar“** mit dem Knopf **Installer herunterladen**. Einmal installieren wie oben
+beschrieben, danach die alte Programmdatei löschen. Lieder, Einstellungen und die ChurchTools-Anmeldung werden
+übernommen, weil beide Versionen denselben Datenordner benutzen.
 
 ## Updates
 
-Das Programm aktualisiert sich selbst: Beim Start schaut es auf GitHub nach einer neueren Version,
-lädt sie, ersetzt die Programmdatei und startet neu. Läuft es länger, erscheint oben ein Hinweis
-„Neue Version verfügbar – Jetzt aktualisieren“. Abschalten und von Hand prüfen unter
-**Einstellungen → Programm-Updates**. Die Programmdatei muss dafür in einem Ordner liegen, in den
-du schreiben darfst (z. B. Desktop, Downloads, Programme).
+SongBridge sucht kurz nach dem Start und danach alle 6 Stunden nach einer neuen Version und lädt sie im
+Hintergrund. Ist sie fertig geladen, erscheint unten rechts **„Update bereit“** mit zwei Knöpfen:
+
+- **Neu starten** installiert die neue Version sofort. Läuft gerade eine längere Aktion (z. B. eine Playlist
+  wird erstellt), wartet SongBridge, bis sie fertig ist.
+- **Später** blendet den Hinweis aus. Ein Punkt neben „Einstellungen“ erinnert daran, und beim nächsten Beenden
+  wird das Update automatisch installiert.
+
+Abschalten und von Hand suchen geht unter **Einstellungen → Programm-Updates** oder im Menü
+**Nach Updates suchen**. Auf dem Mac muss SongBridge in einem Ordner liegen, in den du schreiben darfst
+(z. B. „Programme“), sonst bietet es die neue Version nur zum Herunterladen an.
+
+Protokolle für die Fehlersuche liegen im Datenordner unter `logs/` (Menü **Hilfe → Protokolle öffnen**).
 
 ## Wo liegen meine Daten?
 
@@ -213,8 +229,17 @@ Kopie (das Original bleibt unverändert):
   Design-Schriften wie „+mj-lt“, Schemafarben), wird fest an die Folie geschrieben. „Text bei Überlauf verkleinern“
   wird in echte Schriftgrößen/Zeilenabstände umgerechnet.
 * **Schriften:** fehlende Schriften werden ersetzt (bevorzugt metrisch gleiche: Calibri → Carlito,
-  Cambria → Caladea, Arial → Arimo/Liberation Sans). Der Text wird mit der Ersatzschrift ausgemessen und bei Bedarf
-  schrittweise verkleinert (höchstens bis 70 %, sonst Warnung im Bericht).
+  Cambria → Caladea, Arial → Arimo/Liberation Sans).
+* **Text passt sicher ins Feld:** jeder Text wird ausgemessen und darf höchstens 85 % der Feldhöhe und 95 % der
+  Breite brauchen (Reserve, weil ProPresenter etwas anders setzt). Sonst wird zuerst das Feld vergrößert (innerhalb
+  der Folie), „kein Umbruch“ wird zu einem passend breiten Feld mit Umbruch, zu lange Wörter bekommen ein breiteres
+  Feld, Tabellenzeilen werden so hoch wie ihr Inhalt. Erst wenn das nicht reicht, wird die Schrift schrittweise
+  verkleinert (höchstens bis 50 %, sonst Warnung im Bericht).
+* **Animationen:** Folien mit Klick-Animationen (Erscheinen/Verschwinden) werden in **eine Folie je Klick**
+  aufgeteilt; jede zeigt genau das, was nach diesem Klick zu sehen ist (inkl. eigenem Hintergrundbild). Absatzweise
+  eingeblendeter Text bleibt an seinem Platz, die noch nicht erschienenen Absätze sind unsichtbar. Hervorhebungen
+  und Animationspfade lassen sich als Standbild nicht darstellen und entfallen (steht im Bericht). Abschalten:
+  `"split_animations": false` in den Einstellungen.
 * **Bericht:** ersetzte Schriften, zusammengefasste Folien, Animationen und Warnungen (z. B. wenn ein Bild *über*
   einem Text lag und jetzt dahinter liegt).
 

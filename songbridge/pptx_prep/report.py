@@ -30,13 +30,19 @@ def format_report(r) -> str:
         w(f"  → {f['name']} ({f['count']}×) fehlt – ersetzt durch „{f['replacement']}“ ({f['reason']})")
     if not r.fonts:
         w("  Keine Schriften gefunden.")
-    shrunk = [(s.number, n, f, ok) for s in r.slides for n, f, ok in s.shrunk]
+    shrunk = [(s.label, n, f, ok) for s in r.slides for n, f, ok in s.shrunk]
     if shrunk:
         w("")
-        w("  Schriftgröße angepasst, damit der Text mit der Ersatzschrift ins Feld passt:")
+        w("  Schriftgröße verkleinert, damit der Text sicher (mit Reserve für ProPresenter) ins Feld passt:")
         for num, name, f, ok in shrunk:
             w(f"    Folie {num}, „{name}“: auf {_pct(f)}" + ("" if ok else " – passt trotzdem nicht ganz (Untergrenze)"))
-    auto = [(s.number, n, fs, lr) for s in r.slides for n, fs, lr in s.autofit]
+    resized = [(s.label, n) for s in r.slides for n in s.resized]
+    if resized:
+        w("")
+        w("  Textfeld vergrößert (Text braucht mehr Platz, als im Feld angegeben ist):")
+        for num, name in resized:
+            w(f"    Folie {num}, „{name}“")
+    auto = [(s.label, n, fs, lr) for s in r.slides for n, fs, lr in s.autofit]
     if auto:
         w("")
         w("  „Text bei Überlauf verkleinern“ fest eingerechnet:")
@@ -57,9 +63,9 @@ def format_report(r) -> str:
                 parts.append(f"Füllung/Rahmen von {', '.join(s.fills_moved)} ins Bild übernommen")
             if not parts:
                 parts.append("Folienhintergrund (Verlauf/Bild/Master-Grafik) als Bild übernommen")
-            w(f"  Folie {s.number}{tag}: " + "; ".join(parts))
+            w(f"  Folie {s.label}{tag}: " + "; ".join(parts))
         else:
-            w(f"  Folie {s.number}{tag}: nur Text auf einfarbigem Hintergrund – kein Bild nötig"
+            w(f"  Folie {s.label}{tag}: nur Text auf einfarbigem Hintergrund – kein Bild nötig"
               + (" (Hintergrundfarbe fest eingetragen)" if s.bg_fixed else ""))
         if s.removed_empty:
             w(f"      {s.removed_empty} leere(r) Platzhalter entfernt")
@@ -67,15 +73,21 @@ def format_report(r) -> str:
             w(f"      bleibt als eigenes Element: {', '.join(s.kept_other)}")
     w("")
 
-    w("3. Animationen (nur gemeldet, nichts umgebaut)")
+    w("3. Animationen")
     w("-" * 40)
+    for orig, first, count, ignored, desc in r.splits:
+        line = (f"  Original-Folie {orig} ({desc}) in {count} Folien aufgeteilt (jetzt Folie {first}–{first + count - 1}): "
+                "eine Folie je Klick, jeweils mit den bis dahin erschienenen Elementen")
+        if ignored:
+            line += f"; {ignored} Hervorhebungs-/Pfad-Effekt(e) lassen sich als Standbild nicht darstellen und entfallen"
+        w(line)
     anim = [s for s in r.slides if s.animation]
     for s in anim:
-        line = f"  Folie {s.number}: {s.animation}"
+        line = f"  Folie {s.label}: {s.animation}"
         if s.animation_removed:
             line += f" – {s.animation_removed} Effekt(e) entfernt, weil das animierte Element jetzt im Hintergrund ist"
         w(line)
-    if not anim:
+    if not anim and not r.splits:
         w("  Keine Animationen.")
     w("")
 
@@ -87,7 +99,7 @@ def format_report(r) -> str:
         any_w = True
     for s in r.slides:
         for line in s.warnings:
-            w(f"  • Folie {s.number}: {line}")
+            w(f"  • Folie {s.label}: {line}")
             any_w = True
     for num, name, f, ok in shrunk:
         if not ok:
