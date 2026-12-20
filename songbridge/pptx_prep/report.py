@@ -49,15 +49,18 @@ def format_report(r) -> str:
     w("-" * 40)
     for s in r.slides:
         tag = " (ausgeblendet)" if s.hidden else ""
-        if s.merged or s.fills_moved:
+        if s.bg_image:
             parts = []
             if s.merged:
                 parts.append(f"{len(s.merged)} Element(e) zum Hintergrundbild zusammengefasst ({', '.join(s.merged)})")
             if s.fills_moved:
                 parts.append(f"Füllung/Rahmen von {', '.join(s.fills_moved)} ins Bild übernommen")
+            if not parts:
+                parts.append("Folienhintergrund (Verlauf/Bild/Master-Grafik) als Bild übernommen")
             w(f"  Folie {s.number}{tag}: " + "; ".join(parts))
         else:
-            w(f"  Folie {s.number}{tag}: Hintergrund unverändert (nur Text bzw. einfarbig)")
+            w(f"  Folie {s.number}{tag}: nur Text auf einfarbigem Hintergrund – kein Bild nötig"
+              + (" (Hintergrundfarbe fest eingetragen)" if s.bg_fixed else ""))
         if s.removed_empty:
             w(f"      {s.removed_empty} leere(r) Platzhalter entfernt")
         if s.kept_other:
