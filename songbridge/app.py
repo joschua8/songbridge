@@ -1311,7 +1311,7 @@ def _update_on_start(args) -> None:
         return
     print(f"Version {updater.VERSION} – suche nach Updates …")
     latest = updater.updater.check(timeout=5)
-    if not latest:
+    if not latest or latest.get("migrate"):  # Umstieg auf die Desktop-App: Hinweis in der Oberfläche
         return
     try:
         updater.updater.install(latest)
