@@ -978,6 +978,38 @@ def fonts_convert():
     return resp
 
 
+@app.post("/api/pptx/propresenter")
+def pptx_for_propresenter():
+    """PowerPoint für den ProPresenter-Import vorbereiten (Hintergrund je Folie als ein Bild, Text bleibt
+    bearbeitbar, fehlende Schriften ersetzt und eingepasst). Download: <Name>_propresenter.pptx.
+    Header X-Report: URL-codierter Bericht (Text, Deutsch)."""
+    from songbridge import pptx_prep
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        return error("Keine Datei hochgeladen.")
+    name = Path(f.filename).name
+    if Path(name).suffix.lower() != ".pptx":
+        return error("Nur .pptx-Dateien werden unterstützt (ältere .ppt bitte in PowerPoint als .pptx speichern).")
+    opts = pptx_prep.Options.load()
+    if not opts.font_map:
+        opts.font_map = fonts.load_settings()["overrides"]
+    with tempfile.TemporaryDirectory(prefix="propresenter-") as tmp:
+        src = Path(tmp) / name
+        f.save(src)
+        dst = pptx_prep.output_path(src, opts)
+        try:
+            rep = pptx_prep.prepare(src, dst, opts, log=lambda m: None)
+        except (zipfile.BadZipFile, KeyError) as exc:
+            return error(f"Die PowerPoint-Datei ist beschädigt oder kein .pptx ({exc}).")
+        except Exception as exc:  # noqa: BLE001 – verständliche Meldung statt 500
+            return error(f"Die Datei konnte nicht vorbereitet werden: {exc}", 500)
+        body = dst.read_bytes()
+    resp = send_file(io.BytesIO(body), mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                     as_attachment=True, download_name=dst.name)
+    resp.headers["X-Report"] = quote(rep.text())
+    return resp
+
+
 # ------------------------------------------------------------------------ Import
 
 

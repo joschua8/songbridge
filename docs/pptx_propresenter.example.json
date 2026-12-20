@@ -1,0 +1,13 @@
+{
+  "renderer": "auto",
+  "font_dirs": ["C:\\Windows\\Fonts", "%LOCALAPPDATA%\\Microsoft\\Windows\\Fonts"],
+  "font_map": {
+    "AkzidenzGrotesk": ["Helvetica Neue", "Arial"],
+    "Rockwell": ["Rockwell", "Roboto Slab"],
+    "Calibri": "Carlito"
+  },
+  "min_font_scale": 0.7,
+  "height_px": 1080,
+  "image_format": "jpeg",
+  "jpeg_quality": 90
+}

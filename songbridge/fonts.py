@@ -262,20 +262,35 @@ def _parse_file(path: Path) -> list[dict]:
                     return []
                 raw = fh.read(4 * n)
                 bases = list(struct.unpack(f">{len(raw) // 4}I", raw))
-            for base in bases:
+            for i, base in enumerate(bases):
                 try:
                     rec = _parse_font(fh, base)
                 except (struct.error, OSError, ValueError):
                     rec = None
                 if rec:
                     rec["file"] = str(path)
+                    rec["index"] = i
                     out.append(rec)
     except (OSError, ValueError, struct.error):
         return []
     return out
 
 
+_custom_dirs: list[Path] | None = None
+
+
+def set_font_dirs(dirs) -> None:
+    """Schriftordner festlegen (z. B. die des ProPresenter-PCs zum Testen auf dem Mac); None = Systemstandard.
+    Setzt den Zwischenspeicher zurück. Umgebungsvariablen (%LOCALAPPDATA% …) und ~ werden aufgelöst."""
+    global _custom_dirs, _cache
+    with _lock:
+        _custom_dirs = None if dirs is None else [Path(os.path.expandvars(os.path.expanduser(str(d)))) for d in dirs]
+        _cache = None
+
+
 def font_dirs() -> list[Path]:
+    if _custom_dirs is not None:
+        return list(_custom_dirs)
     home = Path.home()
     if sys.platform == "darwin":
         dirs = [Path("/System/Library/Fonts"), Path("/System/Library/Fonts/Supplemental"), Path("/Library/Fonts"),
@@ -398,10 +413,28 @@ _TABLE: dict[str, tuple[str, list[str]]] = {
     "Playfair Display": ("serif", ["Georgia", "Times New Roman"]),
     "Merriweather": ("serif", ["Georgia", "Times New Roman"]),
     "Lora": ("serif", ["Georgia", "Times New Roman"]),
-    "Cambria": ("serif", ["Georgia", "Times New Roman"]),
+    "Cambria": ("serif", ["Caladea", "Georgia", "Times New Roman"]),
     "Garamond": ("serif", ["Georgia", "Times New Roman"]),
     "Palatino": ("serif", ["Palatino Linotype", "Book Antiqua", "Georgia", "Times New Roman"]),
-    "Calibri": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
+    # metrisch kompatible Ersatzschriften zuerst (gleiche Zeichenbreiten -> gleicher Umbruch)
+    "Calibri": ("sans", ["Carlito", "Segoe UI", "Helvetica Neue", "Arial"]),
+    "Calibri Light": ("sans", ["Carlito", "Segoe UI Light", "Segoe UI", "Arial"]),
+    "Arial": ("sans", ["Arimo", "Liberation Sans", "Helvetica Neue", "Helvetica"]),
+    "Arial Narrow": ("condensed", ["Liberation Sans Narrow", "Arimo", "Roboto Condensed"]),
+    "Times New Roman": ("serif", ["Tinos", "Liberation Serif", "Times", "Georgia"]),
+    "Courier New": ("mono", ["Cousine", "Liberation Mono", "Courier"]),
+    "Georgia": ("serif", ["Gelasio", "Times New Roman", "Liberation Serif"]),
+    "Aptos": ("sans", ["Segoe UI", "Carlito", "Helvetica Neue", "Arial"]),
+    "Aptos Display": ("sans", ["Segoe UI", "Carlito", "Helvetica Neue", "Arial"]),
+    "Aptos Black": ("sans", ["Segoe UI Black", "Arial Black", "Helvetica Neue", "Arial"]),
+    "Akzidenz Grotesk": ("sans", ["Helvetica Neue", "Helvetica", "Arial", "Arimo", "Liberation Sans"]),
+    "AkzidenzGrotesk": ("sans", ["Helvetica Neue", "Helvetica", "Arial", "Arimo", "Liberation Sans"]),
+    "Akzidenz-Grotesk BQ": ("sans", ["Helvetica Neue", "Helvetica", "Arial", "Arimo", "Liberation Sans"]),
+    "Rockwell": ("slab", ["Rockwell Nova", "Roboto Slab", "Zilla Slab", "Arvo", "Courier New"]),
+    "Rockwell Nova": ("slab", ["Rockwell", "Roboto Slab", "Zilla Slab", "Arvo"]),
+    "Roboto Slab": ("slab", ["Rockwell", "Zilla Slab", "Arvo"]),
+    "Museo Slab": ("slab", ["Rockwell", "Roboto Slab", "Zilla Slab", "Arvo"]),
+    "Roboto Condensed": ("condensed", ["Arial Narrow", "Liberation Sans Narrow"]),
     "Candara": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
     "Corbel": ("sans", ["Segoe UI", "Helvetica Neue", "Arial"]),
     "Avenir": ("sans", ["Century Gothic", "Segoe UI", "Arial"]),
@@ -432,13 +465,25 @@ _CLASS_DEFAULTS = {
     "mono": ["Courier New", "Menlo", "Consolas", "Courier", "Liberation Mono", "DejaVu Sans Mono"],
     "script": ["Segoe Script", "Brush Script MT", "Snell Roundhand", "Georgia", "Times New Roman"],
     "display": ["Impact", "Arial Black", "Helvetica Neue", "Arial"],
+    "slab": ["Rockwell", "Rockwell Nova", "Roboto Slab", "Zilla Slab", "Arvo", "Courier New", "Georgia"],
+    "condensed": ["Arial Narrow", "Liberation Sans Narrow", "Roboto Condensed", "Bahnschrift Condensed",
+                  "Helvetica Neue Condensed Bold", "Arial"],
 }
 _CLASS_LABEL = {"sans": "serifenlos", "serif": "Serifen", "mono": "Festbreite", "script": "Schreibschrift",
-                "display": "Display"}
+                "display": "Display", "slab": "Slab-Serif",
+                "condensed": "schmal"}
+
+
+_SLAB_HINT = re.compile(r"slab|rockwell|museo slab|arvo|clarendon|egyptienne|memphis|serifa|courier", re.I)
+_COND_HINT = re.compile(r"condensed|narrow|compressed|cond\b|schmal", re.I)
 
 
 def _guess_category(name: str) -> str:
     """Schriftklasse einer unbekannten Schrift aus dem Namen."""
+    if _COND_HINT.search(name):
+        return "condensed"
+    if _SLAB_HINT.search(name) and not re.search(r"courier", name, re.I):
+        return "slab"
     if re.search(r"mono|code\b|courier|consolas", name, re.I):
         return "mono"
     if _SCRIPT_HINT.search(name):
@@ -475,19 +520,27 @@ def _best_replacement_for(name: str, installed: list[dict], overrides: dict | No
     fam_name = strip_style(name) or name
     ov = {_norm(k): v for k, v in {**load_settings()["overrides"], **(overrides or {})}.items()}
     for key in (_norm(fam_name), _norm(name)):
-        if key in ov and have(ov[key]):
-            return have(ov[key]), "Ersatz aus den Einstellungen"
+        for cand in ([ov[key]] if isinstance(ov.get(key), str) else ov.get(key) or []):
+            if have(cand):
+                return have(cand), "Ersatz aus den Einstellungen"
     entry = _TABLE_NORM.get(_norm(fam_name)) or _TABLE_NORM.get(_norm(name))
     if entry:
         for c in entry[1]:
             if have(c):
                 return have(c), "ähnliche Schrift (bekannte Zuordnung)"
     cat = entry[0] if entry else _guess_category(fam_name)
-    for c in _CLASS_DEFAULTS[cat]:
+    for c in _CLASS_DEFAULTS.get(cat, _CLASS_DEFAULTS["sans"]):
         if have(c):
             return have(c), f"gleiche Schriftart-Klasse ({_CLASS_LABEL[cat]})"
     # irgendeine installierte Schrift der Klasse
-    same = sorted({r["family"] for r in installed if r["category"] == cat}, key=str.casefold)
+    if cat == "slab":
+        same = sorted({r["family"] for r in installed if _SLAB_HINT.search(r["family"])}, key=str.casefold)
+    elif cat == "condensed":
+        same = sorted({r["family"] for r in installed if _COND_HINT.search(r["family"])}, key=str.casefold)
+    else:
+        same = []
+    same = same or sorted({r["family"] for r in installed
+                           if r["category"] == {"slab": "serif", "condensed": "sans"}.get(cat, cat)}, key=str.casefold)
     if same:
         return same[0], f"gleiche Schriftart-Klasse ({_CLASS_LABEL[cat]})"
     for c in ("Arial", "Helvetica", "Helvetica Neue"):
@@ -759,3 +812,16 @@ def library_files_with(root, names: list[str] | None) -> list[Path]:
                 out.append(path)
                 break
     return out
+
+
+def font_file(family: str, weight: int = 400, italic: bool = False) -> tuple[str, int] | None:
+    """(Pfad, Index in .ttc) der installierten Schriftdatei, die Familie, Gewicht und Kursiv am besten trifft."""
+    fam = _family_lookup(family)
+    if not fam:
+        return None
+    assert _fam_index is not None
+    faces = [r for r in _fam_index.get(_norm(fam), []) if r.get("file")]
+    if not faces:
+        return None
+    best = min(faces, key=lambda r: (abs(r["weight"] - weight) + (0 if r["italic"] == italic else 1000), r["style"]))
+    return best["file"], int(best.get("index", 0))
