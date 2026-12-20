@@ -1,13 +1,22 @@
-# Builds SongBridge as a stand-alone program for Windows and macOS (Apple Silicon).
-# Result: downloadable as artifacts of each run under "Actions".
-# Only a push (or merge) to master is published as a GitHub Release – that is where the program fetches
-# its updates from (updater.py). Work happens on develop: pushes there and pull requests are built and
-# tested, the result is only available as an artifact under "Actions", never as a release.
-# Version number: date + run number, e.g. 2026.10.09.42.
+# SongBridge desktop app (Electron + Python backend) for Windows and macOS (Apple Silicon).
+#
+#   pull request to develop/master  -> check (tests, typecheck, lint) only
+#   push to develop                  -> check, build, smoke test; installers as artifacts under "Actions"
+#   push/merge to master             -> check, build, smoke test, GitHub Release (the app updates itself from it)
+#   manual run with "prerelease"     -> like master, but published as a pre-release (test channel for updates:
+#                                       start the app with SONGBRIDGE_UPDATE_PRERELEASE=1 to see it)
+#
+# Version: year.MMDD.run for releases (e.g. 2026.1227.51, SemVer for electron-updater), 0.0.0-dev.<run> otherwise
+# (development builds never update themselves). See docs/desktop-app/03-architektur.md.
 name: Build
 
 on:
   workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Als Vorabversion veröffentlichen (Test-Kanal für Updates)"
+        type: boolean
+        default: false
   push:
     branches: ["master", "develop"]
   pull_request:
@@ -21,63 +30,110 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PUBLISH: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'workflow_dispatch' && inputs.prerelease) }}
+
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python tests
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+          python -m pytest -q tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: App – typecheck, lint, tests
+        working-directory: app
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm test
+
   version:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
       - id: v
-        run: echo "version=$(date -u +%Y.%m.%d).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+        run: |
+          if [ "$PUBLISH" = "true" ]; then
+            echo "version=$(date -u +%Y).$((10#$(date -u +%m%d))).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0-dev.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
 
   build:
-    needs: version
+    if: github.event_name != 'pull_request'
+    needs: [check, version]
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-latest        # Apple Silicon (M1 and newer); Intel Macs are no longer built
             name: macOS-AppleSilicon
+            app: release/mac-arm64/SongBridge.app/Contents/MacOS/SongBridge
           - os: windows-latest
             name: Windows
+            app: release/win-unpacked/SongBridge.exe
     runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Dependencies
+      - name: Backend (PyInstaller)
+        shell: bash
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
-      - name: Version number
+          echo "__version__ = \"$VERSION\"" > songbridge/version.py
+          pyinstaller --noconfirm --clean packaging/backend.spec
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: App (electron-builder)
+        working-directory: app
         shell: bash
-        run: echo '__version__ = "${{ needs.version.outputs.version }}"' > songbridge/version.py
-      - name: Build
-        run: pyinstaller --noconfirm --clean packaging/SongBridge.spec
+        run: |
+          npm ci
+          npm run icons
+          npm run build
+          npx electron-builder --publish never -c.extraMetadata.version="$VERSION"
       - name: Smoke test
+        working-directory: app
         shell: bash
         run: |
-          export SONGBRIDGE_NO_UPDATE=1
-          ./dist/SongBridge* --no-browser --port 5123 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:5123/api/config && break; sleep 1; done
-          curl -sf http://127.0.0.1:5123/api/config | grep -q '"${{ needs.version.outputs.version }}"'
-          curl -sf http://127.0.0.1:5123/ > /dev/null
-      - name: Package
-        shell: bash
-        run: |
-          mkdir -p pkg
-          cp dist/SongBridge* pkg/
-          cp docs/GUIDE.md docs/ANLEITUNG.md pkg/
-          cp songbridge/propresenter/proto/LICENSE-ProPresenter7-Proto pkg/
-          (cd pkg && 7z a ../SongBridge-${{ matrix.name }}.zip . > /dev/null)
+          export SONGBRIDGE_DATA="$RUNNER_TEMP/songbridge-data"
+          "./${{ matrix.app }}" --smoke-test
+          cat "$SONGBRIDGE_DATA/logs/backend.log" || true
       - uses: actions/upload-artifact@v4
         with:
           name: SongBridge-${{ matrix.name }}
-          path: SongBridge-${{ matrix.name }}.zip
+          path: |
+            app/release/*.exe
+            app/release/*.dmg
+            app/release/*.zip
+            app/release/*.blockmap
+            app/release/latest*.yml
+          if-no-files-found: error
 
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name != 'pull_request' && ((github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'workflow_dispatch' && inputs.prerelease))
     needs: [version, build]
     runs-on: ubuntu-latest
     steps:
@@ -90,6 +146,7 @@ jobs:
           tag_name: v${{ needs.version.outputs.version }}
           name: SongBridge ${{ needs.version.outputs.version }}
           target_commitish: ${{ github.sha }}
-          body: ${{ github.event.head_commit.message }}
-          make_latest: true
-          files: dist/*.zip
+          body: ${{ github.event.head_commit.message || 'Vorabversion zum Testen' }}
+          prerelease: ${{ github.event_name == 'workflow_dispatch' }}
+          make_latest: ${{ github.event_name == 'push' }}
+          files: dist/*

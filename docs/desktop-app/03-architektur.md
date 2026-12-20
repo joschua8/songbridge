@@ -45,8 +45,8 @@ docs/desktop-app/           diese Dokumente
 ## Backend-Prozess
 
 - Der Build läuft mit PyInstaller im Modus **onedir**, nicht onefile. Das Backend muss dann nicht bei jedem Start ausgepackt werden, startet also schneller, und es gibt keine Probleme mit dem `_MEIPASS`-Ordner beim Update. Es liegt als `extraResources/backend/` in der App.
-- Aufruf: `songbridge-backend --port 0 --token <zufällig> --parent-pid <pid>`. Das Backend bindet an `127.0.0.1`, schreibt nach dem Start genau eine Zeile `SONGBRIDGE_READY {"port": 51234}` auf stdout und beendet sich selbst, wenn der Elternprozess weg ist. Diesen Schutz gegen verwaiste Prozesse übernimmt ein Thread, der `parent-pid` prüft.
-- Jede Anfrage braucht den Header `X-SongBridge-Token`, sonst kommt 403. Erlaubt ist nur die Herkunft (CORS) `app://songbridge`. So kann keine Webseite im Browser die lokale API ansprechen.
+- Aufruf: `songbridge-backend --desktop --port 0 --token <zufällig> --watch-stdin` (Code: `songbridge/desktop.py`). Das Backend bindet an `127.0.0.1`, schreibt nach dem Start genau eine Zeile `SONGBRIDGE_READY {"port": 51234, "version": …}` auf stdout und beendet sich selbst, sobald stdin endet. Die App hält stdin offen, also bleibt auch nach einem Absturz der App kein verwaister Prozess zurück. Das funktioniert unter Windows und macOS gleich.
+- Jede Anfrage braucht den Header `X-SongBridge-Token` (oder in Stufe 1 für die alte Oberfläche ein HttpOnly-Cookie, das `/?token=…` setzt), sonst kommt 403. `GET /api/desktop/busy` sagt, ob gerade Anfragen laufen (F2.6). Erlaubt ist nur die Herkunft (CORS) `app://songbridge`. So kann keine Webseite im Browser die lokale API ansprechen.
 - Logs gehen nach `<DATA_DIR>/logs/backend.log` (rotierend, 5 × 1 MB). Der Main-Prozess schreibt nach `main.log` daneben.
 - Überwachung: Beendet sich der Prozess unerwartet, startet der Main-Prozess ihn neu und lädt den Renderer neu. Nach zwei Fehlschlägen innerhalb von 60 s erscheint die Fehlerseite (Q14).
 - Beenden: `SIGTERM` bzw. unter Windows `taskkill /T`. Nach 3 s wird das Beenden erzwungen.
@@ -86,7 +86,7 @@ electron-updater verlangt SemVer. Die Version wird **`JJJJ.MMTT.Lauf`**, z. B. `
 
 ### macOS (eigener Updater, ohne Apple-Konto)
 1. Wie unter Windows das neueste Release abfragen. Asset: `SongBridge-<version>-mac-arm64.zip`.
-2. Im Hintergrund nach `~/Library/Caches/SongBridge/update/` laden, mit `ditto -x -k` entpacken und die SHA-512 aus `latest-mac.yml` prüfen.
+2. Im Hintergrund nach `~/Library/Application Support/SongBridge/update/` laden, mit `ditto -x -k` entpacken und die SHA-512 aus `latest-mac.yml` prüfen.
 3. Mit `xattr -dr com.apple.quarantine` die Quarantäne entfernen und die Ad-hoc-Signatur prüfen (`codesign --verify`).
 4. Status „bereit“ an den Renderer melden, dann erscheint der Toast.
 5. Bei „Neu starten“ oder beim Beenden startet der Main-Prozess ein kleines Shell-Skript (detached). Es wartet, bis die PID weg ist, tauscht das `.app` per `mv` aus (das alte geht in den Papierkorb-Ordner im Cache) und startet bei „Neu starten“ mit `open` neu.

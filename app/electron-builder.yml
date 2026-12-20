@@ -1,0 +1,52 @@
+# Pakete der Desktop-App. Version setzt die CI (-c.extraMetadata.version=…), siehe .github/workflows/build.yml.
+appId: de.songbridge.app
+productName: SongBridge
+copyright: Joschua Süllwold
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - package.json
+# Python-Dienst (PyInstaller, onedir) aus dem Repo-Ordner dist/songbridge-backend
+extraResources:
+  - from: ../dist/songbridge-backend
+    to: backend
+publish:
+  provider: github
+  owner: joschua8
+  repo: songbridge
+  releaseType: release
+
+win:
+  target: [nsis]
+  icon: build/icon.ico
+  artifactName: SongBridge-Setup-${version}.${ext}
+nsis:
+  oneClick: true          # ohne Rückfragen
+  perMachine: false       # pro Benutzer, keine Admin-Rechte (Q4)
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: SongBridge
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  deleteAppDataOnUninstall: false
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+    - target: zip          # für den eigenen Updater (latest-mac.yml)
+      arch: [arm64]
+  icon: build/icon.png
+  category: public.app-category.productivity
+  identity: "-"           # Ad-hoc-Signatur: kein Apple-Konto (Q3), Apple Silicon verlangt aber eine Signatur
+  hardenedRuntime: false
+  notarize: false
+  artifactName: SongBridge-${version}-mac-${arch}.${ext}
+dmg:
+  artifactName: SongBridge-${version}-mac-${arch}.${ext}
+
+linux:
+  target: [dir]           # nur für den Smoke-Test in der Entwicklung, wird nicht veröffentlicht
+  icon: build/icon.png

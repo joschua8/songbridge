@@ -1345,9 +1345,18 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=5005)
     parser.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
     parser.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--desktop", action="store_true", help="Als Hintergrunddienst der Desktop-App starten")
+    parser.add_argument("--token", default="", help="Zugangsschlüssel (nur mit --desktop)")
+    parser.add_argument("--watch-stdin", action="store_true", help="Beenden, sobald stdin endet (nur mit --desktop)")
     args = parser.parse_args()
     url = f"http://127.0.0.1:{args.port}"
     paths.ensure_data_dir()
+    if args.desktop:
+        from songbridge import desktop
+        if len(args.token) < 16:
+            parser.error("--desktop braucht --token mit mindestens 16 Zeichen")
+        desktop.run(app, args.port, args.token, args.watch_stdin)
+        return
     _update_on_start(args)
     if args.after_update:  # alte Fassung gibt den Port gerade erst frei
         for _ in range(60):

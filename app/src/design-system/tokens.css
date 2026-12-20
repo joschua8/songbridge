@@ -1,0 +1,167 @@
+/* SongBridge Design System — generated from tokens.json */
+:root, [data-theme="dark"] {
+  --canvas: #010102; /* Grundfläche des Programms. Im dunklen Modus nie reines Schwarz. */
+  --surface-1: #0f1011; /* Erste Stufe: Seitenleiste, Karten, Eingabefelder. */
+  --surface-2: #141516; /* Zweite Stufe: Hover, ausgewählte Zeile, Badges, Abschnitts-Kürzel. */
+  --surface-3: #1c1d1f; /* Dritte Stufe: Menüs, aktiver Reiter. */
+  --hairline: #23252a; /* 1px-Linien um Karten und zwischen Zeilen. Nur Dekoration. */
+  --hairline-strong: #34343a; /* Kräftigere Linie auf surface-2. Nur Dekoration. */
+  --control: #6b6f78; /* Rahmen von Eingabefeldern: mindestens 3:1 auf canvas und surface-1. */
+  --ink: #f7f8f8; /* Haupttext, Überschriften, Bildmarke auf canvas bis surface-3. */
+  --ink-muted: #d0d6e0; /* Zweitrangiger Text, Beschriftungen. */
+  --ink-subtle: #8a8f98; /* Metadaten, Zeiten, Platzhalter. Lesbar bis surface-3. */
+  --accent: #5e6ad2; /* Der eine Akzent: oberste Leiste im Logo, Hauptaktion, laufender Punkt, Fokusring. Nie als Flächenfarbe ganzer Bereiche. */
+  --accent-hover: #4f5ac0; /* Hover und gedrückt auf accent-Flächen. */
+  --on-accent: #ffffff; /* Text und Icons auf accent und accent-hover. */
+  --accent-text: #828fff; /* Akzent als Text: Links und das Wort Live. Auf canvas, surface und accent-soft. */
+  --accent-soft: #1a1d38; /* Hintergrund der Zeile, die gerade läuft. */
+  --ready: #35b553; /* Status „Synchron“. Immer mit Icon und Wort. */
+  --warning: #e0a030; /* Status „Geändert“. Immer mit Icon und Wort. */
+  --danger: #f4737d; /* Status „Fehlt“, Fehlermeldungen, Löschen. Immer mit Icon und Wort. */
+  --stage: #010102; /* Folienhintergrund. Bleibt in beiden Modi dunkel, weil er die Leinwand zeigt. */
+  --on-stage: #f7f8f8; /* Liedtext auf stage, erste Sprache. */
+  --on-stage-muted: #b4bac4; /* Liedtext auf stage, zweite Sprache. */
+}
+[data-theme="light"] {
+  --canvas: #ffffff;
+  --surface-1: #f7f8f8;
+  --surface-2: #eef0f2;
+  --surface-3: #e4e6ea;
+  --hairline: #e1e4e8;
+  --hairline-strong: #c8ccd2;
+  --control: #7c818b;
+  --ink: #0f1011;
+  --ink-muted: #3c4149;
+  --ink-subtle: #585d66;
+  --accent: #5e6ad2;
+  --accent-hover: #4f5ac0;
+  --on-accent: #ffffff;
+  --accent-text: #4752b5;
+  --accent-soft: #e9ebfb;
+  --ready: #1a7431;
+  --warning: #855600;
+  --danger: #b92c38;
+  --stage: #010102;
+  --on-stage: #f7f8f8;
+  --on-stage-muted: #b4bac4;
+}
+:root {
+  --space-xxs: 4px; /* Grundeinheit. Icon zu Text, Kürzel untereinander. */
+  --space-xs: 8px; /* Innerhalb von Buttons und Feldern. */
+  --space-sm: 12px; /* Zwischen Elementen einer Zeile, Feldpolster. */
+  --space-md: 16px; /* Standardabstand, Zeilenpolster, Folienraster. */
+  --space-lg: 24px; /* Kartenpolster, Abstand zwischen Blöcken. */
+  --space-xl: 32px; /* Rand einer Ansicht. */
+  --space-xxl: 48px; /* Zwischen großen Bereichen. */
+  --radius-xs: 4px; /* Abschnitts-Kürzel, Folienvorschau. */
+  --radius-sm: 6px; /* Reiter, Navigationspunkte. */
+  --radius-md: 8px; /* Buttons, Eingabefelder. */
+  --radius-lg: 12px; /* Karten, Listen, Dialoge. */
+  --radius-pill: 9999px; /* Nur Status-Badges. */
+  --control-height: 40px; /* Buttons und Felder am Desktop. */
+  --tap: 44px; /* Mindesthöhe auf Touch-Geräten. */
+  --row: 56px; /* Mindesthöhe einer Ablauf-Zeile. */
+  --sidebar: 232px; /* Breite der Seitenleiste. */
+  --font-text: Inter, system-ui, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --text-display: 600 40px/1.15 var(--font-text); /* Startbildschirm, leere Zustände. */
+  --text-title: 600 28px/1.2 var(--font-text); /* Titel einer Ansicht. */
+  --text-heading: 600 20px/1.3 var(--font-text); /* Abschnitte, Dialogtitel. */
+  --text-body: 400 16px/1.5 var(--font-text); /* Fließtext, Eingaben. */
+  --text-body-sm: 400 14px/1.5 var(--font-text); /* Listen, Karten, Hilfetexte. */
+  --text-label: 500 14px/1.3 var(--font-text); /* Buttons, Reiter, Feldbeschriftungen, Zeilentitel. */
+  --text-caption: 400 12px/1.4 var(--font-text); /* Metadaten und Badges. Kleinste Größe. */
+  --text-lyric: 600 22px/1.35 var(--font-text); /* Liedtext in großen Folienvorschauen. */
+  --text-mono: 400 13px/1.5 var(--font-mono); /* Uhrzeiten, Dauer, Tonart, Abschnitts-Kürzel. */
+}
+.display {
+  font-family: var(--font-text);
+  font-size: 40px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -1px;
+}
+.title {
+  font-family: var(--font-text);
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.6px;
+}
+.heading {
+  font-family: var(--font-text);
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+.body {
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body-sm {
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.caption {
+  font-family: var(--font-text);
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.lyric {
+  font-family: var(--font-text);
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/Inter-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/Inter-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("fonts/Inter-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
