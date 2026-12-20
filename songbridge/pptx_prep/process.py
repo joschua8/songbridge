@@ -35,7 +35,9 @@ class Options:
     renderer: str = "auto"                 # auto | powerpoint | libreoffice | python
     font_dirs: list[str] | None = None     # None = Schriftordner dieses PCs
     font_map: dict = field(default_factory=dict)   # fehlende Schrift -> Ersatz oder [Kandidaten …]
-    min_font_scale: float = 0.7            # Untergrenze beim Verkleinern (Anteil der Originalgröße)
+    min_font_scale: float = 0.5            # Untergrenze beim Verkleinern (Anteil der Originalgröße)
+    fit_height_safety: float = 0.85        # Text darf höchstens 85 % der Feldhöhe brauchen (Reserve für ProPresenter)
+    fit_width_safety: float = 0.95         # … und 95 % der Breite
     fit_tolerance: float = 0.03
     height_px: int = 1080                  # Bildhöhe; Breite nach Seitenverhältnis (16:9 -> 1920)
     image_format: str = "jpeg"             # jpeg | png
@@ -65,6 +67,7 @@ class Options:
 @dataclass
 class SlideReport:
     number: int
+    origin: str = ""        # „7 (Schritt 2/4)“ bei aufgeteilten Animationsfolien
     hidden: bool = False
     bg_image: bool = False                                 # Hintergrundbild eingesetzt
     bg_fixed: bool = False                                 # einfarbiger Hintergrund als feste Farbe geschrieben
@@ -73,10 +76,15 @@ class SlideReport:
     removed_empty: int = 0
     kept_other: list[str] = field(default_factory=list)   # Tabellen, Gruppen mit Text …
     shrunk: list[tuple[str, float, bool]] = field(default_factory=list)   # (Feld, Faktor, passt?)
+    resized: list[str] = field(default_factory=list)                     # Felder vergrößert/verbreitert
     autofit: list[tuple[str, float, float]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     animation: str = ""
     animation_removed: int = 0
+
+    @property
+    def label(self) -> str:
+        return f"{self.number}" + (f" ({self.origin})" if self.origin else "")
 
 
 @dataclass
@@ -377,20 +385,30 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
             text_paras.append((sr, el, paras))
 
     # ---------------------------------------------- Schriften ersetzen und einpassen
-    changed = replace_fonts(pkg, resolver)
+    replace_fonts(pkg, resolver)
     for sr, el, paras in text_paras:
-        if paras:
-            if not any(run.rpr is not None and any(c in changed for c in run.rpr) for p in paras for run in p.runs):
-                continue
-            for p in paras:
-                for run in p.runs:
-                    lat = find(run.rpr, "a:latin") if run.rpr is not None else None
-                    if lat is not None:
-                        run.typeface = lat.get("typeface", run.typeface)
-            scale, res = fit.shrink_to_fit(el, paras, opts.min_font_scale, tolerance=opts.fit_tolerance,
-                                              slide_size=(cx, cy))
-            if scale < 0.9999 or not res.fits:
-                sr.shrunk.append((_name(el), scale, res.fits))
+        if not paras:
+            continue
+        for p in paras:
+            for run in p.runs:
+                lat = find(run.rpr, "a:latin") if run.rpr is not None else None
+                if lat is not None:
+                    run.typeface = lat.get("typeface", run.typeface)
+        res = fit.ensure_fits(el, paras, (cx, cy), opts.min_font_scale, opts.fit_height_safety,
+                              opts.fit_width_safety)
+        if res.scale < 0.9999 or not res.fits:
+            sr.shrunk.append((_name(el), res.scale, res.fits))
+        if res.grown or res.widened:
+            sr.resized.append(_name(el))
+    for sr, part in zip(report.slides, [p[1] for p in plans]):
+        for frame in pkg.xml(part).iter(q("p:graphicFrame")):
+            if frame.find(".//a:tbl", NS) is not None:
+                scale, grown = fit.fit_table(frame, (cx, cy), theme_fonts(pkg, SlideChain.of(pkg, part)),
+                                             opts.fit_height_safety, opts.fit_width_safety, opts.min_font_scale)
+                if scale < 0.9999:
+                    sr.shrunk.append((_name(frame), scale, True))
+                if grown:
+                    sr.resized.append(_name(frame))
 
     pkg.save(dst)
     log(f"Gespeichert: {dst}")

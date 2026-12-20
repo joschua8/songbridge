@@ -14,7 +14,7 @@ from PIL import ImageFont
 
 from songbridge import fonts
 
-from .ooxml import find, int_attr
+from .ooxml import find, int_attr, local
 from .text import DEFAULT_INS, ParaInfo
 
 EMU_PER_PT = 12700
@@ -54,21 +54,25 @@ class Fit:
     avail_w: float
     overflow_word: bool
     measurable: bool
+    max_line: float = 0.0    # breiteste Zeile in pt
 
 
 def measure(paras: list[ParaInfo], box_w_emu: int, box_h_emu: int, bodypr, scale: float = 1.0,
-            tolerance: float = 0.03) -> Fit:
-    """Passt der Text (alle Größen × scale) in die Box?"""
+            tolerance: float = 0.03, width_safety: float = 1.0, wrap: bool | None = None) -> Fit:
+    """Passt der Text (alle Größen × scale) in die Box? width_safety < 1 rechnet mit einer schmaleren Box
+    (Reserve für andere Zeichenbreiten in ProPresenter)."""
     ins = {k: int_attr(bodypr, k, v) for k, v in DEFAULT_INS.items()}
-    avail_w = (box_w_emu - ins["lIns"] - ins["rIns"]) / EMU_PER_PT
+    avail_w = (box_w_emu - ins["lIns"] - ins["rIns"]) / EMU_PER_PT * width_safety
     avail_h = (box_h_emu - ins["tIns"] - ins["bIns"]) / EMU_PER_PT
-    wrap = bodypr is None or bodypr.get("wrap", "square") != "none"
+    if wrap is None:
+        wrap = bodypr is None or bodypr.get("wrap", "square") != "none"
     vert = bodypr is not None and bodypr.get("vert", "horz") not in ("horz", "")
     if vert:
         return Fit(True, 0, avail_h, avail_w, False, False)
     total = 0.0
     overflow = False
     measurable = True
+    max_line = 0.0
     for pi, para in enumerate(paras):
         width = avail_w - (para.mar_l / EMU_PER_PT)
         first_w = width - para.indent / EMU_PER_PT
@@ -77,6 +81,7 @@ def measure(paras: list[ParaInfo], box_w_emu: int, box_h_emu: int, bodypr, scale
         empty = True
         for run in para.runs:
             if run.text == "\n":
+                max_line = max(max_line, cur_w)
                 lines.append(cur_max or para.end_size * scale)
                 cur_w, cur_max, line_w = 0.0, 0.0, width
                 continue
@@ -89,12 +94,14 @@ def measure(paras: list[ParaInfo], box_w_emu: int, box_h_emu: int, bodypr, scale
                 w_bare = w - (text_width(token[len(token.rstrip()):], run.typeface, size, run.bold, run.italic) or 0)
                 empty = False
                 if wrap and cur_w > 0 and cur_w + w_bare > line_w + 0.01:
+                    max_line = max(max_line, cur_w)
                     lines.append(cur_max)
                     cur_w, cur_max, line_w = 0.0, 0.0, width
                 if w_bare > line_w + 0.01:
                     overflow = True
                 cur_w += w
                 cur_max = max(cur_max, size)
+        max_line = max(max_line, cur_w + (para.mar_l + para.indent) / EMU_PER_PT)
         if cur_max or empty:
             lines.append(cur_max or para.end_size * scale)
         for ls in lines:
@@ -109,45 +116,110 @@ def measure(paras: list[ParaInfo], box_w_emu: int, box_h_emu: int, bodypr, scale
         if pi < len(paras) - 1:
             total += val if kind == "pts" else val * first_size * LINE_FACTOR
     fits = (not overflow or not wrap) and total <= avail_h * (1 + tolerance)
-    return Fit(fits, total, avail_h, avail_w, overflow, measurable)
+    return Fit(fits, total, avail_h, avail_w, overflow, measurable, max_line)
 
 
-def shrink_to_fit(sp, paras: list[ParaInfo], min_scale: float, step: float = 0.02,
-                  tolerance: float = 0.03, slide_size: tuple[int, int] | None = None) -> tuple[float, Fit]:
-    """Schriftgrößen schrittweise verkleinern, bis der Text passt (nicht unter min_scale).
-    Ragt das Feld über den Folienrand, zählt nur der sichtbare Teil.
-    -> (verwendeter Faktor, letzte Messung). Schreibt die neuen Größen an die Läufe."""
+@dataclass
+class FitResult:
+    scale: float = 1.0          # Faktor auf die Schriftgrößen
+    grown: bool = False         # Feld vergrößert
+    widened: bool = False       # Feld verbreitert (Text ohne Umbruch)
+    fits: bool = True
+    measurable: bool = True
+
+
+def ensure_fits(sp, paras: list[ParaInfo], slide_size: tuple[int, int], min_scale: float = 0.4,
+                height_safety: float = 0.85, width_safety: float = 0.95, step: float = 0.02) -> FitResult:
+    """Sorgt mit Reserve dafür, dass der Text in sein Feld passt – auch wenn ProPresenter etwas anders setzt.
+
+    1. Feld auf den sichtbaren Teil der Folie kürzen.
+    2. „Kein Umbruch“ (wrap=none) gibt es in ProPresenter nicht: Feld so breit machen, dass die längste Zeile
+       mit Reserve passt, und Umbruch einschalten.
+    3. Text braucht mehr als height_safety der Höhe: Feld (innerhalb der Folie) erhöhen – je nach Verankerung
+       nach unten, oben oder zu beiden Seiten.
+    4. Reicht das nicht: Schrift schrittweise verkleinern (höchstens bis min_scale).
+    """
+    res = FitResult()
     xf = find(sp, "p:spPr/a:xfrm")
     ext, off = find(xf, "a:ext"), find(xf, "a:off")
-    w, h = int_attr(ext, "cx"), int_attr(ext, "cy")
-    if slide_size and not int_attr(xf, "rot"):
-        x, y = int_attr(off, "x"), int_attr(off, "y")
-        vw = max(1, min(x + w, slide_size[0]) - max(x, 0))
-        vh = max(1, min(y + h, slide_size[1]) - max(y, 0))
-        if (vw, vh) != (w, h):
-            # Feld ragt über den Folienrand: auf den sichtbaren Teil verkleinern, damit der Umbruch dort passiert
-            off.set("x", str(max(x, 0)))
-            off.set("y", str(max(y, 0)))
-            ext.set("cx", str(vw))
-            ext.set("cy", str(vh))
-            w, h = vw, vh
     bp = find(sp, "p:txBody/a:bodyPr")
-    result = measure(paras, w, h, bp, 1.0, tolerance)
-    if result.fits or not result.measurable:
-        return 1.0, result
-    if find(bp, "a:spAutoFit") is not None and not result.overflow_word:
-        # Form wächst mit dem Text: Box vergrößern statt Schrift verkleinern
-        ins = int_attr(bp, "tIns", DEFAULT_INS["tIns"]) + int_attr(bp, "bIns", DEFAULT_INS["bIns"])
-        ext.set("cy", str(round(result.height * EMU_PER_PT * 1.02 + ins)))
-        return 1.0, measure(paras, w, max(h, int_attr(ext, "cy")), bp, 1.0, tolerance)
+    if xf is None or ext is None or off is None or bp is None:
+        res.measurable = False
+        return res
+    if bp.get("vert", "horz") not in ("horz", ""):
+        res.measurable = False
+        return res
+    SW, SH = slide_size
+    rotated = bool(int_attr(xf, "rot"))
+    x, y, w, h = int_attr(off, "x"), int_attr(off, "y"), int_attr(ext, "cx"), int_attr(ext, "cy")
+    if not rotated:
+        vx, vy = max(x, 0), max(y, 0)
+        vw, vh = max(1, min(x + w, SW) - vx), max(1, min(y + h, SH) - vy)
+        x, y, w, h = vx, vy, vw, vh
+    ins_w = int_attr(bp, "lIns", DEFAULT_INS["lIns"]) + int_attr(bp, "rIns", DEFAULT_INS["rIns"])
+    ins_h = int_attr(bp, "tIns", DEFAULT_INS["tIns"]) + int_attr(bp, "bIns", DEFAULT_INS["bIns"])
+
+    def place(nx, ny, nw, nh):
+        off.set("x", str(round(nx)))
+        off.set("y", str(round(ny)))
+        ext.set("cx", str(round(nw)))
+        ext.set("cy", str(round(nh)))
+
+    # 2. ohne Umbruch -> breit genug machen, Umbruch an
+    if bp.get("wrap") == "none":
+        natural = measure(paras, 10 ** 9, h, bp, 1.0, wrap=False)
+        need_w = natural.max_line * EMU_PER_PT / width_safety + ins_w
+        if need_w > w and not rotated:
+            algn = paras[0].ppr.get("algn", "l") if paras and paras[0].ppr is not None else "l"
+            nw = min(need_w, SW)
+            if algn == "ctr":
+                nx = x - (nw - w) / 2
+            elif algn == "r":
+                nx = x + w - nw
+            else:
+                nx = x
+            x, w = max(0, min(nx, SW - nw)), nw
+            res.widened = True
+        bp.set("wrap", "square")
+
+    def check(scale):
+        r = measure(paras, w, h, bp, scale, 0.0, width_safety)
+        avail = (h - ins_h) / EMU_PER_PT
+        return r, (not r.overflow_word) and r.height <= avail * height_safety
+
+    r, ok = check(1.0)
+    res.measurable = r.measurable
+    if not r.measurable:
+        place(x, y, w, h)
+        return res
+    # 3. Feld erhöhen
+    if not ok and not rotated and not r.overflow_word:
+        need_h = r.height * EMU_PER_PT / height_safety + ins_h
+        anchor = bp.get("anchor", "t")
+        if anchor == "b":
+            ny = max(0, y + h - need_h)
+        elif anchor == "ctr":
+            ny = max(0, y - (need_h - h) / 2)
+        else:
+            ny = y
+        nh = min(need_h, SH - ny)
+        if nh > h:
+            y, h = ny, nh
+            res.grown = True
+        r, ok = check(1.0)
+    # 4. Schrift verkleinern
     scale = 1.0
-    while scale - step >= min_scale - 1e-9:
+    while not ok and scale - step >= min_scale - 1e-9:
         scale = round(scale - step, 4)
-        result = measure(paras, w, h, bp, scale, tolerance)
-        if result.fits:
-            break
+        r, ok = check(scale)
+    place(x, y, w, h)
     apply_scale(paras, scale)
-    return scale, result
+    res.scale, res.fits = scale, ok
+    # PowerPoint soll die Box nicht wieder schrumpfen/wachsen lassen
+    for c in list(bp):
+        if local(c) == "spAutoFit":
+            bp.remove(c)
+    return res
 
 
 def apply_scale(paras: list[ParaInfo], scale: float) -> None:
@@ -162,3 +234,104 @@ def apply_scale(paras: list[ParaInfo], scale: float) -> None:
             if para.ppr is not None and para.ppr.getparent() is not None else None
         if end is not None and end.get("sz"):
             end.set("sz", str(max(100, round(int(end.get("sz")) * scale))))
+
+
+def _cell_paras(txbody, tfonts: dict[str, str]) -> list[ParaInfo]:
+    """Absatzmodell einer Tabellenzelle aus den direkt gesetzten Werten (Standard 18 pt, Theme-Schrift)."""
+    from .ooxml import findall
+    from .text import RunInfo, _spacing
+    paras = []
+    for p in findall(txbody, "a:p"):
+        ppr = find(p, "a:pPr")
+        runs = []
+        for r in p:
+            n = local(r)
+            if n not in ("r", "fld", "br"):
+                continue
+            rpr = find(r, "a:rPr")
+            lat = find(rpr, "a:latin")
+            face = lat.get("typeface", "") if lat is not None else "+mn-lt"
+            if face.startswith("+"):
+                face = tfonts.get(face[:6], "") or tfonts.get("+mn-lt", "Calibri")
+            t = find(r, "a:t")
+            runs.append(RunInfo("\n" if n == "br" else ((t.text or "") if t is not None else ""),
+                                int_attr(rpr, "sz", 1800) / 100, face,
+                                (rpr.get("b") if rpr is not None else None) in ("1", "true"),
+                                (rpr.get("i") if rpr is not None else None) in ("1", "true"), rpr))
+        end = find(p, "a:endParaRPr")
+        lnspc = find(ppr, "a:lnSpc")
+        kind, val = _spacing(lnspc) if lnspc is not None else ("pct", 1.0)
+        paras.append(ParaInfo(runs, 0, int_attr(ppr, "marL", 0), int_attr(ppr, "indent", 0),
+                              val if kind == "pct" else None, val if kind == "pts" else None,
+                              _spacing(find(ppr, "a:spcBef")), _spacing(find(ppr, "a:spcAft")),
+                              int_attr(end, "sz", 1800) / 100, ppr))
+    return paras
+
+
+def fit_table(frame, slide_size, tfonts, height_safety=0.85, width_safety=0.95, min_scale=0.5,
+              step: float = 0.02) -> tuple[float, bool]:
+    """Zeilenhöhen an den tatsächlichen Inhalt anpassen (PowerPoint lässt Zeilen still mitwachsen, ProPresenter
+    nicht) und die Tabellenhöhe nachziehen; passt sie dann nicht auf die Folie, Schrift verkleinern.
+    -> (Faktor, Zeilen vergrößert?)"""
+    from .ooxml import NS
+    tbl = frame.find(".//a:tbl", NS)
+    cols = [int_attr(c, "w") for c in tbl.findall("a:tblGrid/a:gridCol", NS)]
+    rows = tbl.findall("a:tr", NS)
+    off, ext = frame.find("p:xfrm/a:off", NS), frame.find("p:xfrm/a:ext", NS)
+    if off is None or ext is None or not cols:
+        return 1.0, False
+    cells = []
+    for tr in rows:
+        rc = []
+        ci = 0
+        for tc in tr.findall("a:tc", NS):
+            span = int(tc.get("gridSpan", "1"))
+            w = sum(cols[ci:ci + span])
+            ci += span
+            if tc.get("hMerge") or tc.get("vMerge") or int(tc.get("rowSpan", "1")) > 1:
+                continue
+            tcpr = tc.find("a:tcPr", NS)
+            body = tc.find("a:txBody", NS)
+            if body is None:
+                continue
+            ins = {"lIns": int_attr(tcpr, "marL", 91440), "rIns": int_attr(tcpr, "marR", 91440),
+                   "tIns": int_attr(tcpr, "marT", 45720), "bIns": int_attr(tcpr, "marB", 45720)}
+            bp = etree_body(ins)
+            rc.append((w, bp, _cell_paras(body, tfonts), ins["tIns"] + ins["bIns"]))
+        cells.append(rc)
+
+    def heights(scale):
+        hs = []
+        for tr, rc in zip(rows, cells):
+            need = int_attr(tr, "h")
+            for w, bp, paras, ins_h in rc:
+                r = measure(paras, w, 10 ** 9, bp, scale, 0.0, width_safety)
+                need = max(need, round(r.height * EMU_PER_PT / height_safety + ins_h))
+            hs.append(need)
+        return hs
+
+    y0 = int_attr(off, "y")
+    scale = 1.0
+    hs = heights(scale)
+    while y0 + sum(hs) > slide_size[1] and scale - step >= min_scale - 1e-9:
+        scale = round(scale - step, 4)
+        hs = heights(scale)
+    grown = any(h != int_attr(tr, "h") for h, tr in zip(hs, rows))
+    for h, tr in zip(hs, rows):
+        tr.set("h", str(h))
+    ext.set("cy", str(sum(hs)))
+    if scale < 0.9999:
+        for rc in cells:
+            for _w, _bp, paras, _i in rc:
+                apply_scale(paras, scale)
+    return scale, grown
+
+
+def etree_body(ins: dict):
+    from lxml import etree
+
+    from .ooxml import q
+    bp = etree.Element(q("a:bodyPr"))
+    for k, v in ins.items():
+        bp.set(k, str(v))
+    return bp
