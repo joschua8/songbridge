@@ -170,6 +170,15 @@ umgewandelt. Dafür braucht es **LibreOffice** (kostenlos, libreoffice.org) oder
 Windows – ein installiertes **Microsoft PowerPoint**. Bilder, Videos und Audio gehen ohne.
 Die Dateien stehen ganz oben in der Playlist.
 
+Jede PowerPoint (.pptx) hat im Ablaufplan einen Umschalter **Bilder | PowerPoint**:
+
+| Modus | Ergebnis |
+|---|---|
+| **PowerPoint** (Standard) | Die Datei wird wie mit „PowerPoint für ProPresenter vorbereiten“ aufbereitet (Hintergrund je Folie als Bild, Text bearbeitbar, Schriften ersetzt, Animationen als einzelne Folien). Der Download ist dann ein **ZIP** mit der Playlist und dem Ordner `PowerPoint`. In der Playlist steht an ihrer Stelle „PowerPoint hier einfügen: …“ – die `_propresenter.pptx` aus dem ZIP dort in ProPresenter hineinziehen und als Präsentation importieren. |
+| **Bilder** | Jede Folie wird ein Bild – Text nicht bearbeitbar, dafür ohne Importschritt. |
+
+Die zuletzt gewählte Variante gilt als Standard für die nächsten Pläne. Alte .ppt- und Keynote-Dateien gehen nur als Bilder.
+
 **PDFs** am Termin erscheinen im Ablaufplan als Zeile mit leerem Häkchen. Hakst du sie an, lädt SongBridge das PDF
 beim Export und macht aus jeder Seite eine Folie. Sollen alle PDFs automatisch umgewandelt werden, rechts
 „PDFs am Termin automatisch umwandeln“ einschalten. Nicht angehakte PDFs und andere Dateien (z. B. .docx) werden
@@ -240,8 +249,11 @@ Kopie (das Original bleibt unverändert):
   eingeblendeter Text bleibt an seinem Platz, die noch nicht erschienenen Absätze sind unsichtbar. Hervorhebungen
   und Animationspfade lassen sich als Standbild nicht darstellen und entfallen (steht im Bericht). Abschalten:
   `"split_animations": false` in den Einstellungen.
-* **Bericht:** ersetzte Schriften, zusammengefasste Folien, Animationen und Warnungen (z. B. wenn ein Bild *über*
-  einem Text lag und jetzt dahinter liegt).
+* **Text vom Folienmaster** (z. B. ein Motto oben rechts auf jeder Folie) wird als bearbeitbares Textfeld auf die
+  Folie geholt und nicht ins Hintergrundbild gemalt.
+* **Bericht:** kurz gehalten. Oben „Bitte prüfen“ mit dem, was man auf den Folien sehen könnte (stark verkleinerte
+  Schrift, Ersatzschriften ohne bekannte Entsprechung, Grafik jetzt hinter Text …), darunter eine knappe Liste, was
+  automatisch erledigt wurde.
 
 **Gerendert** wird unter Windows mit PowerPoint (am originalgetreuesten, PowerPoint muss installiert sein), sonst
 mit einem eingebauten Python-Renderer. Was der nicht kann (z. B. reine SVG-Grafiken), bleibt als eigenes Element

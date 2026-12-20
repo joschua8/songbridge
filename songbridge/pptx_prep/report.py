@@ -1,110 +1,125 @@
-"""Bericht (Deutsch) für Konsole und Textdatei."""
+"""Bericht (Deutsch) für Konsole, Textdatei und Oberfläche.
+
+Bewusst kurz: oben nur, was man auf den Folien sehen könnte und deshalb prüfen sollte; darunter eine knappe
+Zusammenfassung, was automatisch erledigt wurde. Kleinkram (leicht vergrößerte Felder, 98 % Schrift …) fehlt.
+"""
 
 from __future__ import annotations
+
+import re
+
+STRONG_SHRINK = 0.8          # erst darunter ist eine Verkleinerung „sichtbar“ und wird gemeldet
 
 
 def _pct(v: float) -> str:
     return f"{round(v * 100)} %"
 
 
+def _slides(labels) -> str:
+    """[2, 3, 4, 7] -> „Folie 2–4, 7“ (Labels wie „8 (Original 7, …)“ werden auf die Nummer gekürzt)."""
+    nums = sorted({int(str(x).split()[0]) for x in labels})
+    if not nums:
+        return ""
+    parts, start, prev = [], nums[0], nums[0]
+    for n in nums[1:] + [None]:
+        if n is not None and n == prev + 1:
+            prev = n
+            continue
+        parts.append(str(start) if start == prev else f"{start}–{prev}")
+        if n is not None:
+            start = prev = n
+    return ("Folie " if len(nums) == 1 else "Folien ") + ", ".join(parts)
+
+
+def _group(pairs) -> dict[str, list]:
+    out: dict[str, list] = {}
+    for key, label in pairs:
+        out.setdefault(key, []).append(label)
+    return out
+
+
 def format_report(r) -> str:
     out: list[str] = []
     w = out.append
-    w("ProPresenter-Vorbereitung – Bericht")
-    w("=" * 40)
-    w(f"Original:  {r.source.name} (unverändert)")
-    w(f"Ergebnis:  {r.target.name}")
-    w(f"Folien:    {len(r.slides)} ({sum(1 for s in r.slides if s.hidden)} ausgeblendet)")
-    w(f"Hintergrund gerendert mit: {r.renderer or '–'}")
+    w(f"ProPresenter-Vorbereitung: {r.target.name}")
+    hidden = sum(1 for s in r.slides if s.hidden)
+    w(f"{len(r.slides)} Folien" + (f" ({hidden} ausgeblendet)" if hidden else "")
+      + f", Hintergrund gerendert mit {r.renderer or '–'}. Original unverändert.")
     if r.renderer_note:
-        w(f"  Hinweis: {r.renderer_note}")
+        w(f"Hinweis: {r.renderer_note}")
     w("")
 
-    w("1. Schriften")
-    w("-" * 40)
-    missing = [f for f in r.fonts if not f["installed"]]
-    for f in r.fonts:
-        if f["installed"]:
-            w(f"  ✓ {f['name']} ({f['count']}×) – installiert")
-    for f in missing:
-        w(f"  → {f['name']} ({f['count']}×) fehlt – ersetzt durch „{f['replacement']}“ ({f['reason']})")
-    if not r.fonts:
-        w("  Keine Schriften gefunden.")
-    shrunk = [(s.label, n, f, ok) for s in r.slides for n, f, ok in s.shrunk]
-    if shrunk:
-        w("")
-        w("  Schriftgröße verkleinert, damit der Text sicher (mit Reserve für ProPresenter) ins Feld passt:")
-        for num, name, f, ok in shrunk:
-            w(f"    Folie {num}, „{name}“: auf {_pct(f)}" + ("" if ok else " – passt trotzdem nicht ganz (Untergrenze)"))
-    resized = [(s.label, n) for s in r.slides for n in s.resized]
-    if resized:
-        w("")
-        w("  Textfeld vergrößert (Text braucht mehr Platz, als im Feld angegeben ist):")
-        for num, name in resized:
-            w(f"    Folie {num}, „{name}“")
-    auto = [(s.label, n, fs, lr) for s in r.slides for n, fs, lr in s.autofit]
-    if auto:
-        w("")
-        w("  „Text bei Überlauf verkleinern“ fest eingerechnet:")
-        for num, name, fs, lr in auto:
-            extra = f", Zeilenabstand −{_pct(lr)}" if lr else ""
-            w(f"    Folie {num}, „{name}“: Schrift {_pct(fs)}{extra}")
-    w("")
-
-    w("2. Folien")
-    w("-" * 40)
-    for s in r.slides:
-        tag = " (ausgeblendet)" if s.hidden else ""
-        if s.bg_image:
-            parts = []
-            if s.merged:
-                parts.append(f"{len(s.merged)} Element(e) zum Hintergrundbild zusammengefasst ({', '.join(s.merged)})")
-            if s.fills_moved:
-                parts.append(f"Füllung/Rahmen von {', '.join(s.fills_moved)} ins Bild übernommen")
-            if not parts:
-                parts.append("Folienhintergrund (Verlauf/Bild/Master-Grafik) als Bild übernommen")
-            w(f"  Folie {s.label}{tag}: " + "; ".join(parts))
-        else:
-            w(f"  Folie {s.label}{tag}: nur Text auf einfarbigem Hintergrund – kein Bild nötig"
-              + (" (Hintergrundfarbe fest eingetragen)" if s.bg_fixed else ""))
-        if s.removed_empty:
-            w(f"      {s.removed_empty} leere(r) Platzhalter entfernt")
-        if s.kept_other:
-            w(f"      bleibt als eigenes Element: {', '.join(s.kept_other)}")
-    w("")
-
-    w("3. Animationen")
-    w("-" * 40)
-    for orig, first, count, ignored, desc in r.splits:
-        line = (f"  Original-Folie {orig} ({desc}) in {count} Folien aufgeteilt (jetzt Folie {first}–{first + count - 1}): "
-                "eine Folie je Klick, jeweils mit den bis dahin erschienenen Elementen")
-        if ignored:
-            line += f"; {ignored} Hervorhebungs-/Pfad-Effekt(e) lassen sich als Standbild nicht darstellen und entfallen"
-        w(line)
-    anim = [s for s in r.slides if s.animation]
-    for s in anim:
-        line = f"  Folie {s.label}: {s.animation}"
-        if s.animation_removed:
-            line += f" – {s.animation_removed} Effekt(e) entfernt, weil das animierte Element jetzt im Hintergrund ist"
-        w(line)
-    if not anim and not r.splits:
-        w("  Keine Animationen.")
-    w("")
-
-    w("4. Warnungen")
-    w("-" * 40)
-    any_w = False
+    # ------------------------------------------------------------------ bitte prüfen
+    check: list[str] = []
     for line in r.general:
-        w(f"  • {line}")
-        any_w = True
+        check.append(line)
+    not_fit = [(n, s.label) for s in r.slides for n, _f, ok in s.shrunk if not ok]
+    for name, labels in _group(not_fit).items():
+        check.append(f"{_slides(labels)}: Text in „{name}“ passt auch verkleinert nicht sicher ins Feld.")
+    strong = [(_pct(f), s.label) for s in r.slides for _n, f, ok in s.shrunk if ok and f < STRONG_SHRINK]
+    for pct, labels in sorted(_group(strong).items()):
+        check.append(f"{_slides(labels)}: Schrift auf {pct} verkleinert, damit der Text ins Feld passt.")
+    rough = [f"{f['name']} → {f['replacement']}" for f in r.fonts
+             if not f["installed"] and "bekannte" not in f.get("reason", "")]
+    if rough:
+        check.append("Ersatz ohne bekannte Entsprechung, Aussehen kann abweichen: " + ", ".join(rough) + ".")
+    effects, effect_slides, stacked, other_w = [], [], [], []
     for s in r.slides:
         for line in s.warnings:
-            w(f"  • Folie {s.label}: {line}")
-            any_w = True
-    for num, name, f, ok in shrunk:
-        if not ok:
-            w(f"  • Folie {num}: Text in „{name}“ passt auch bei {_pct(f)} nicht sicher ins Feld – bitte prüfen.")
-            any_w = True
-    if not any_w:
-        w("  Keine.")
+            if line.startswith("Python-Renderer: "):
+                m = re.search(r"„([^“]+)“", line)
+                if m and m.group(1) not in effects:
+                    effects.append(m.group(1))
+                effect_slides.append(s.label)
+            elif "ist jetzt im Hintergrund" in line:
+                stacked.append(s.label)
+            else:
+                other_w.append((line, s.label))
+    for line, labels in _group(other_w).items():
+        check.append(f"{_slides(labels)}: {line}")
+    if stacked:
+        check.append(f"{_slides(stacked)}: eine Grafik lag über dem Text und liegt jetzt dahinter.")
+    if effect_slides:
+        check.append(f"Der eingebaute Renderer bildet {', '.join(effects) or 'einige Effekte'} nur ungefähr nach "
+                     f"({_slides(effect_slides)}); mit PowerPoint gerendert wäre es exakt.")
+    for orig, _first, _count, ignored, _d in r.splits:
+        if ignored:
+            check.append(f"Original-Folie {orig}: {ignored} Hervorhebungs-/Pfad-Animation(en) gehen als Standbild "
+                         "verloren.")
+    w("Bitte prüfen")
+    w("-" * 40)
+    for line in check:
+        w(f"  • {line}")
+    if not check:
+        w("  Nichts – alles automatisch erledigt.")
+    w("")
+
+    # ------------------------------------------------------------------ erledigt
+    w("Erledigt")
+    w("-" * 40)
+    replaced = [f for f in r.fonts if not f["installed"]]
+    if replaced:
+        w("  • Schriften ersetzt: " + ", ".join(f"{f['name']} → {f['replacement']}" for f in replaced))
+    bg = sum(1 for s in r.slides if s.bg_image)
+    if bg:
+        w(f"  • {bg} Folie(n): Grafiken und Hintergrund zu einem Bild zusammengefasst, Text bleibt bearbeitbar.")
+    fitted = sum(len(s.shrunk) + len(s.resized) for s in r.slides)
+    if fitted:
+        w(f"  • {fitted}× Text eingepasst (Feld vergrößert oder Schrift leicht verkleinert, mit Reserve für "
+          "ProPresenter).")
+    for orig, first, count, _ig, _d in r.splits:
+        w(f"  • Animation auf Original-Folie {orig} in {count} Folien aufgeteilt (jetzt Folie {first}–{first + count - 1}),"
+          " eine je Klick.")
+    removed = sum(s.animation_removed for s in r.slides)
+    if removed:
+        w(f"  • {removed} Animation(en) entfernt, weil das animierte Element jetzt im Hintergrundbild ist.")
+    if not (replaced or bg or fitted or r.splits or removed):
+        w("  • Keine Änderungen nötig.")
     return "\n".join(out) + "\n"
+
+
+def short_lines(r) -> list[str]:
+    """Nur die „Bitte prüfen“-Punkte (z. B. für Hinweise im Ablaufplan)."""
+    text = format_report(r)
+    block = text.split("Bitte prüfen", 1)[1].split("Erledigt", 1)[0]
+    return [m.group(1) for m in re.finditer(r"•\s+(.*)", block)]
