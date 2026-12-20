@@ -818,6 +818,11 @@ def _media_files(row: dict, settings: playlist.PlaylistSettings, tmp: Path, font
     except (dl.ChurchToolsError, requests.RequestException) as exc:
         raise RuntimeError(f"Download fehlgeschlagen ({exc})") from exc
     if kind == "slides":
+        if row.get("pptMode") == "pptx" and target.suffix.lower() in playlist.PPTX_EXT:
+            # „Als PowerPoint“: für ProPresenter aufbereiten (Hintergrund je Folie als ein Bild, Text bleibt
+            # bearbeitbar, Schriften ersetzt und eingepasst). playlist_entries macht daraus einen Platzhalter,
+            # die <Name>_propresenter.pptx kommt ins ZIP und wird in ProPresenter als Präsentation importiert.
+            return [_prepare_pptx(target, font_log)]
         if target.suffix.lower() == ".pptx" and fonts.load_settings()["auto_replace"]:
             # Fehlende Schriften vor dem Umwandeln ersetzen, damit LibreOffice/PowerPoint die Ersatzschrift rendert
             fixed = target.with_name(target.stem + ".fonts.pptx")
@@ -832,6 +837,24 @@ def _media_files(row: dict, settings: playlist.PlaylistSettings, tmp: Path, font
                 fixed.unlink(missing_ok=True)
         return playlist.slides_to_images(target, target.parent / "Folien")
     return [target]
+
+
+def _prepare_pptx(src: Path, font_log: list) -> Path:
+    """PowerPoint aus dem Ablaufplan wie im Werkzeug für ProPresenter aufbereiten -> <Name>_propresenter.pptx."""
+    from songbridge import pptx_prep
+    opts = pptx_prep.Options.load()
+    if not opts.font_map:
+        opts.font_map = fonts.load_settings()["overrides"]
+    dst = pptx_prep.output_path(src, opts)
+    try:
+        rep = pptx_prep.prepare(src, dst, opts, log=lambda m: None)
+    except (OSError, zipfile.BadZipFile, KeyError, ValueError) as exc:
+        raise RuntimeError(f"PowerPoint konnte nicht aufbereitet werden ({exc})") from exc
+    changes = [{"from": f["name"], "to": f["replacement"], "count": f["count"]}
+               for f in rep.fonts if not f.get("installed") and f.get("replacement")]
+    if changes:
+        font_log.append((src.stem, changes))
+    return dst
 
 
 @app.post("/api/playlist")
@@ -857,11 +880,29 @@ def make_playlist():
         bundle: dict = {}
         doc = playlist.build_playlist(name, entries, root, bundle, settings.embed_songs, fix_fonts, font_log)
         body = playlist.to_proplaylist(doc, bundle)
+        filename = f"{dl.safe_filename(name)}.proPlaylist"
+        pptx = [e["pptx"] for e in entries if e.get("pptx")]
+        if pptx:
+            # PowerPoints „als PowerPoint“: ZIP mit Playlist + aufbereiteten .pptx (ProPresenter importiert sie)
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr(filename, body)
+                taken: set[str] = set()
+                for f in pptx:
+                    arc, n = f.name, 2
+                    while arc.casefold() in taken:
+                        arc, n = f"{f.stem} ({n}){f.suffix}", n + 1
+                    taken.add(arc.casefold())
+                    zf.write(f, f"PowerPoint/{arc}")
+            body, filename = buf.getvalue(), f"{dl.safe_filename(name)}.zip"
+            notes.append(f"{len(pptx)} PowerPoint-Datei(en) liegen im ZIP unter „PowerPoint“: in ProPresenter jeweils "
+                         "auf den Platzhalter „PowerPoint hier einfügen“ in der Playlist ziehen und als Präsentation "
+                         "importieren (Text bleibt bearbeitbar, Animationen sind als einzelne Folien aufgeteilt).")
     for doc_name, changes in font_log:
         for c in changes:
             notes.append(f"Schrift „{c['from']}“ ersetzt durch „{c['to']}“ ({c['count']}×) in „{doc_name}“")
     resp = send_file(io.BytesIO(body), mimetype="application/octet-stream", as_attachment=True,
-                     download_name=f"{dl.safe_filename(name)}.proPlaylist")
+                     download_name=filename)
     resp.headers["X-Playlist-Items"] = str(len(entries))
     resp.headers["X-Playlist-Notes"] = quote(json.dumps(notes, ensure_ascii=False))
     return resp
