@@ -44,7 +44,7 @@ jobs:
       - name: Python tests
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest
+          pip install -r requirements.txt pytest python-pptx  # python-pptx: nur die PowerPoint-Tests bauen damit Testfolien
           python -m pytest -q tests
       - uses: actions/setup-node@v4
         with:
