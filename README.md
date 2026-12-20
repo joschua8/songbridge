@@ -97,10 +97,9 @@ git clone https://github.com/joschua8/songbridge.git
 cd songbridge
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m songbridge          # opens http://127.0.0.1:5005
 ```
 
-On macOS you can also double-click `SongBridge.command`.
+The backend has no user interface of its own; it is started by the desktop app.
 
 ### Running the desktop app from source
 
@@ -129,14 +128,13 @@ Plan and architecture: [`docs/desktop-app/`](docs/desktop-app/).
 
 ```
 songbridge/
-  app.py                 Flask web server + API for the UI
+  app.py                 Flask API for the desktop app
+  i18n/                  backend messages in German and English (de.json, en.json)
   desktop.py             start as background service of the desktop app (port, token, stdin watch)
   churchtools.py         ChurchTools REST client, song import with change detection
   songs/                 SongBeamer (.sng) and SongSelect parsing, free-text parser
   propresenter/          .pro export, .proPlaylist builder, library sync, protobuf definitions
-  web/index.html         the whole user interface (single page)
-  updater.py             self-update of the old single-file program (until the new UI replaces it)
-app/                     desktop app: Electron main process, preload, React UI, design system, updater
+app/                     desktop app: Electron main process, preload, React UI (DE/EN), design system, updater
 packaging/               PyInstaller spec of the backend and entry point
 docs/                    end-user guide (English + German)
 ```

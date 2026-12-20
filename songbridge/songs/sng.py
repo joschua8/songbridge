@@ -15,6 +15,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from songbridge import i18n
+
 PARA_MARK = "--"  # Freitext: Folienumbruch innerhalb eines Abschnitts
 _PARA_RE = re.compile(r"^-{2,3}$")
 
@@ -348,7 +350,7 @@ def parse_freetext(text: str) -> tuple[list[Section], list[str], list[str]]:
             elif kind in TEXTLESS_TYPES:
                 add(f"{kind} {number}" if number is not None else next_label(kind), [])
             else:
-                warnings.append(f"„{kind}{' ' + str(number) if number else ''}“ wird wiederholt, kommt aber vorher nicht vor – ignoriert.")
+                warnings.append(i18n.t("ft.repeatUnknown", label=f"{kind}{' ' + str(number) if number else ''}"))
             continue
 
         if number is None:
@@ -371,7 +373,7 @@ def parse_freetext(text: str) -> tuple[list[Section], list[str], list[str]]:
             order.append(label)
         else:
             new_label = next_label(kind)
-            warnings.append(f"„{label}“ kommt zweimal mit unterschiedlichem Text vor – zweiter als „{new_label}“ gespeichert.")
+            warnings.append(i18n.t("ft.duplicateLabel", label=label, new=new_label))
             add(new_label, lines)
 
     return sections, order, warnings
@@ -391,13 +393,11 @@ def freetext_hints(sections: list[Section]) -> list[str]:
     for sec in sections:
         for line in sec.lines:
             if _HINT_RE.match(line):
-                hints.append(f"„{line.strip()}“ in {sec.label} wird als Liedtext gelesen. Abschnittsnamen und Wiederholungen "
-                             "gehören allein in die erste Zeile eines Blocks (Leerzeile davor), z. B. nur „Refrain“.")
+                hints.append(i18n.t("ft.labelAsText", line=line.strip(), section=sec.label))
             elif len(line) > 50:
-                hints.append(f"Lange Zeile in {sec.label} ({len(line)} Zeichen) – passt evtl. nicht auf eine Folienzeile: "
-                             f"„{line[:40].strip()} …“")
+                hints.append(i18n.t("ft.longLine", section=sec.label, length=len(line), start=line[:40].strip()))
     if sections and not any(s.label.startswith(("Chorus", "Refrain")) for s in sections) and len(sections) > 1:
-        hints.append("Kein Refrain erkannt – falls es einen gibt, die erste Zeile des Blocks „Refrain“ nennen.")
+        hints.append(i18n.t("ft.noChorus"))
     return hints
 
 
@@ -489,7 +489,6 @@ def line_language(line: str) -> str:
     return ""
 
 
-LANG_NAMES = {"de": "Deutsch", "en": "Englisch"}
 
 
 def detect_bilingual(sections: list[Section]) -> tuple[bool, str]:
@@ -519,8 +518,8 @@ def detect_bilingual(sections: list[Section]) -> tuple[bool, str]:
     (first, second), hits = directions.most_common(1)[0]
     if hits < 0.8 * len(known):
         return False, ""
-    return True, (f"Die Zeilen wechseln sich ab: {LANG_NAMES[first]} (Original) / {LANG_NAMES[second]} (Übersetzung) "
-                  f"– {hits} von {len(pairs)} Zeilenpaaren eindeutig.")
+    return True, i18n.t("ft.bilingualReason", first=i18n.t(f"lang.{first}"), second=i18n.t(f"lang.{second}"),
+                        hits=hits, pairs=len(pairs))
 
 
 def bilingual_hints(sections: list[Section]) -> list[str]:
@@ -529,6 +528,5 @@ def bilingual_hints(sections: list[Section]) -> list[str]:
     for sec in sections:
         n = sum(1 for ln in sec.lines if ln.strip())
         if n % 2:
-            out.append(f"„{sec.label}“ hat {n} Zeilen – bei zweisprachigen Liedern braucht jede Originalzeile "
-                       "eine Übersetzungszeile darunter.")
+            out.append(i18n.t("ft.oddLines", section=sec.label, count=n))
     return out

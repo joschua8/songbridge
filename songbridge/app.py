@@ -24,17 +24,17 @@ import shutil
 import sys
 import threading
 import time
-import webbrowser
 import zipfile
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
 import requests
-from flask import Flask, abort, jsonify, request, send_file, send_from_directory
+from flask import Flask, jsonify, request, send_file
+from werkzeug.exceptions import HTTPException
 
 from songbridge import churchtools as dl
-from songbridge import credentials, fonts, paths, tools, updater
+from songbridge import credentials, fonts, i18n, paths, tools
 from songbridge.propresenter import export as pro_export
 from songbridge.propresenter import playlist
 from songbridge.propresenter import sync as pp_sync
@@ -55,9 +55,12 @@ from songbridge.songs.sng import (
     song_to_freetext,
 )
 
-BASE_DIR = paths.RES_DIR
 SONGS_DIR = Path(os.environ.get("SONGS_DIR", paths.DATA_DIR / "songs")).resolve()
 REPORT_NAME = "fehlende_sng.csv"
+try:
+    from songbridge.version import __version__ as VERSION  # beim Build geschrieben
+except ImportError:  # Quellcode ohne Build
+    VERSION = "dev"
 APP_SETTINGS_PATH = Path(os.environ.get("APP_SETTINGS", paths.DATA_DIR / "app_settings.json"))
 BACKUP_DIR = Path(os.environ.get("PP_BACKUP_DIR", paths.DATA_DIR / "backup"))
 # Originalfassung bearbeiteter ChurchTools-Lieder (für „Original wiederherstellen“), gleicher relativer Pfad wie in songs/.
@@ -84,7 +87,7 @@ def song_path(song_id: str) -> Path:
     """Löst eine Lied-ID (relativer Pfad) sicher innerhalb von SONGS_DIR auf."""
     path = (SONGS_DIR / song_id).resolve()
     if not path.is_relative_to(SONGS_DIR) or path.suffix.lower() != ".sng":
-        abort(400, "Ungültige Lied-ID")
+        raise ApiFailure("song.badId", 400)
     return path
 
 
@@ -116,8 +119,27 @@ def load_missing() -> list[dict]:
         return list(csv.DictReader(fh, delimiter=";"))
 
 
-def error(message: str, status: int = 400):
-    return jsonify({"error": message}), status
+class ApiFailure(i18n.Message):
+    """Abbruch mitten in einer Anfrage; wird als Fehlerantwort mit Schlüssel ausgeliefert."""
+
+    def __init__(self, code: str, status: int = 400, **params):
+        super().__init__(code, **params)
+        self.status = status
+
+
+@app.errorhandler(ApiFailure)
+def _api_failure(exc: ApiFailure):
+    return error(exc.code, exc.status, **exc.params)
+
+
+@app.errorhandler(HTTPException)
+def _http_failure(exc: HTTPException):
+    return error("common.http", exc.code or 500, http=exc.code, name=exc.name)
+
+
+def error(code: str, status: int = 400, **params):
+    """Fehlerantwort: Schlüssel aus songbridge/i18n, Text in der eingestellten Sprache."""
+    return jsonify({"error": i18n.payload(code, **params)}), status
 
 
 # ------------------------------------------------------------------------ Lieder
@@ -155,7 +177,7 @@ def list_songs():
 def get_song(song_id: str):
     path = song_path(song_id)
     if not path.exists():
-        return error("Lied nicht gefunden", 404)
+        return error("song.notFound", 404)
     song = read_sng(path)
     return jsonify({**song_json(path, song), "freetext": song_to_freetext(song)})
 
@@ -235,7 +257,7 @@ def upload_songs():
             target.write_text(raw, encoding="utf-8")
         res.update(ok=True, id=target.relative_to(SONGS_DIR).as_posix(), title=title, warnings=warnings)
     if not results:
-        return error("Keine Datei ausgewählt.")
+        return error("upload.noFile")
     return jsonify({"results": results})
 
 
@@ -273,11 +295,11 @@ def freetext_preview():
 def freetext_create():
     song, warnings = _freetext_song(request.get_json(silent=True) or {})
     if not song.title:
-        return error("Bitte einen Titel angeben.")
+        return error("song.needTitle")
     if not any(s.lines for s in song.sections):
-        return error("Bitte den Liedtext eingeben.")
+        return error("song.needText")
     if song.ccli and not song.ccli.isdigit():
-        return error("Die CCLI-Liednummer besteht nur aus Ziffern.")
+        return error("song.ccliDigits")
     data = request.get_json(silent=True) or {}
     target, note = _new_song_target(song.title, data.get("mode") if data.get("mode") in CONFLICT_MODES else "ask")
     if target is None:
@@ -297,16 +319,16 @@ def update_song(song_id: str):
     """
     path = song_path(song_id)
     if not path.exists():
-        return error("Lied nicht gefunden", 404)
+        return error("song.notFound", 404)
     old = read_sng(path)
     data = request.get_json(silent=True) or {}
     song, warnings = _freetext_song(data)
     if not song.title:
-        return error("Bitte einen Titel angeben.")
+        return error("song.needTitle")
     if not any(s.lines for s in song.sections):
-        return error("Bitte den Liedtext eingeben.")
+        return error("song.needText")
     if song.ccli and not song.ccli.isdigit():
-        return error("Die CCLI-Liednummer besteht nur aus Ziffern.")
+        return error("song.ccliDigits")
     song.headers, song.editor = dict(old.headers), old.editor
     if "bilingual" not in data or (data.get("bilingual") and old.lang_count > 2):
         song.lang_count = old.lang_count  # ohne Häkchen-Angabe bzw. bei 3+ Sprachen: wie bisher
@@ -315,7 +337,7 @@ def update_song(song_id: str):
     if old.manual:
         target = path.parent / f"{dl.safe_filename(song.title)}.sng"
         if target != path and target.exists() and target.name.casefold() != path.name.casefold():
-            return error(f"Es gibt bereits ein Lied „{target.stem}“. Bitte den Titel anpassen.", 409)
+            return error("song.exists", 409, name=target.stem)
     else:
         backup = ORIGINALS_DIR / path.relative_to(SONGS_DIR)
         if not backup.exists() and not is_edited_file(path):
@@ -334,7 +356,7 @@ def restore_song(song_id: str):
     path = song_path(song_id)
     backup = ORIGINALS_DIR / path.relative_to(SONGS_DIR)
     if not backup.exists():
-        return error("Keine gesicherte Originalfassung vorhanden.", 404)
+        return error("song.noOriginal", 404)
     shutil.copy2(backup, path)
     backup.unlink()
     return jsonify({"id": song_id})
@@ -344,9 +366,9 @@ def restore_song(song_id: str):
 def delete_song(song_id: str):
     path = song_path(song_id)
     if not path.exists():
-        return error("Lied nicht gefunden", 404)
+        return error("song.notFound", 404)
     if not is_manual_file(path):
-        return error("Nur eigene Lieder (Freitext oder hochgeladen) können gelöscht werden.", 403)
+        return error("song.onlyOwn", 403)
     path.unlink()
     return jsonify({"ok": True})
 
@@ -395,7 +417,7 @@ def export_preview():
     data = request.get_json(silent=True) or {}
     path = song_path(str(data.get("id", "")))
     if not path.exists():
-        return error("Lied nicht gefunden", 404)
+        return error("song.notFound", 404)
     style = _style()
     song = read_sng(path)
     return jsonify({**pro_export.preview(song, style), "style": style.to_dict(),
@@ -407,14 +429,14 @@ def export_song(fmt: str, song_id: str):
     """Einzelnes Lied als .pro (Download) oder als .json-Zwischenformat (Ansicht)."""
     path = song_path(song_id)
     if not path.exists():
-        return error("Lied nicht gefunden", 404)
+        return error("song.notFound", 404)
     stem, text, data = _export(path, pro_export.load_style(), dl.load_index(SONGS_DIR))
     if fmt == "pro":
         return send_file(io.BytesIO(data), mimetype="application/octet-stream",
                          as_attachment=True, download_name=f"{stem}.pro")
     if fmt == "json":
         return app.response_class(text, mimetype="text/plain; charset=utf-8")
-    return error("Format muss pro oder json sein")
+    return error("song.badFormat")
 
 
 @app.post("/api/export")
@@ -459,9 +481,13 @@ def export_zip():
 # ------------------------------------------------------------------ Einstellungen
 
 
+THEMES = ("system", "dark", "light")
+
+
 def load_app_settings() -> dict:
-    """ChurchTools-Adresse, Benutzername und (nur wenn gewünscht) Login-Token."""
-    data = {"ct_url": dl.DEFAULT_URL, "ct_user": "", "ct_token": "", "auto_update": True}
+    """ChurchTools-Adresse, Benutzername, (nur wenn gewünscht) Login-Token, Sprache, Darstellung, Auto-Update."""
+    data = {"ct_url": dl.DEFAULT_URL, "ct_user": "", "ct_token": "", "auto_update": True, "language": "",
+            "theme": "dark"}
     try:
         saved = json.loads(APP_SETTINGS_PATH.read_text(encoding="utf-8"))
         if isinstance(saved, dict):
@@ -470,6 +496,10 @@ def load_app_settings() -> dict:
                 data["auto_update"] = saved["auto_update"]
     except (OSError, ValueError):
         pass
+    if data["language"] not in ("", *i18n.LANGUAGES):
+        data["language"] = ""
+    if data["theme"] not in THEMES:
+        data["theme"] = "dark"
     return data
 
 
@@ -545,10 +575,9 @@ class CTSession:
             self.set(client, name)
             return client
         except (dl.ChurchToolsError, requests.RequestException) as exc:
-            what = "Token" if kind == "token" else "Passwort"
-            hint = (" – bei Zwei-Faktor-Anmeldung bitte einen Login-Token speichern."
-                    if "Zwei-Faktor" in str(exc) else "")
-            self.auto_error = f"Anmeldung mit gespeichertem {what} fehlgeschlagen: {exc}{hint}"
+            key = "ct.autoFailedToken" if kind == "token" else "ct.autoFailedPassword"
+            hint = i18n.t("ct.autoTotpHint") if getattr(exc, "code", "") == "ct.totpRequired" else ""
+            self.auto_error = i18n.t(key, error=exc) + hint
             return None
 
     def status(self) -> dict:
@@ -568,7 +597,7 @@ def _login(data: dict) -> tuple[dl.ChurchToolsClient, str]:
     user = (data.get("user") or "").strip()
     password = data.get("password") or ""
     if not token and not (user and password):
-        raise dl.ChurchToolsError("Bitte Benutzername und Passwort oder einen Login-Token angeben.")
+        raise dl.ChurchToolsError("ct.needCredentials")
     client = dl.ChurchToolsClient(url)  # leere Adresse -> ChurchToolsError mit Hinweis
     if token:
         name = client.login_with_token(token)
@@ -580,22 +609,22 @@ def _login(data: dict) -> tuple[dl.ChurchToolsClient, str]:
 
 def _ct_error(exc: Exception, url: str = ""):
     if isinstance(exc, requests.ConnectionError):
-        return error(f"ChurchTools {url} nicht erreichbar – Adresse und Internetverbindung prüfen.", 502)
+        return error("ct.unreachable", 502, url=url)
     if isinstance(exc, requests.Timeout):
-        return error("ChurchTools antwortet nicht (Zeitüberschreitung).", 504)
-    msg = str(exc)
-    if "angemeldet" in msg:
+        return error("ct.timeout", 504)
+    code = getattr(exc, "code", "")
+    if code == "ct.notLoggedIn":
         ct.clear()
-        return jsonify({"error": "Die ChurchTools-Anmeldung ist abgelaufen. Bitte unter Einstellungen neu anmelden.",
-                        "needsLogin": True}), 401
-    return jsonify({"error": msg, "needsTotp": "Zwei-Faktor" in msg}), 400
+        return jsonify({"error": i18n.payload("ct.expired"), "needsLogin": True}), 401
+    if isinstance(exc, i18n.Message):
+        return jsonify({"error": i18n.payload(exc.code, **exc.params), "needsTotp": code == "ct.totpRequired"}), 400
+    return error("common.raw", message=str(exc))
 
 
 def _need_client():
     client = ct.get()
     if client is None:
-        return None, (jsonify({"error": "Bitte zuerst unter Einstellungen bei ChurchTools anmelden.",
-                               "needsLogin": True}), 401)
+        return None, (jsonify({"error": i18n.payload("ct.needLogin"), "needsLogin": True}), 401)
     return client, None
 
 
@@ -647,7 +676,9 @@ def get_settings():
     cfg = load_app_settings()
     return jsonify({"ctUrl": cfg["ct_url"], "ctUser": cfg["ct_user"], "ctTokenSaved": bool(cfg["ct_token"]),
                     "ctPasswordSaved": bool(credentials.load_password(cfg["ct_url"], cfg["ct_user"])),
-                    "songsDir": str(SONGS_DIR), "defaultUrl": dl.DEFAULT_URL, "ct": ct.status()})
+                    "songsDir": str(SONGS_DIR), "defaultUrl": dl.DEFAULT_URL, "ct": ct.status(),
+                    "language": cfg["language"], "theme": cfg["theme"], "autoUpdate": cfg["auto_update"],
+                    "version": VERSION})
 
 
 @app.put("/api/settings")
@@ -658,9 +689,16 @@ def put_settings():
         changes["ct_url"] = data["ctUrl"]
     if isinstance(data.get("ctUser"), str):
         changes["ct_user"] = data["ctUser"]
+    if data.get("language") in ("", *i18n.LANGUAGES):
+        changes["language"] = data["language"]
+    if data.get("theme") in THEMES:
+        changes["theme"] = data["theme"]
+    if isinstance(data.get("autoUpdate"), bool):
+        changes["auto_update"] = data["autoUpdate"]
     if data.get("forgetToken"):
         _forget_login()
-    save_app_settings(**changes)
+    saved = save_app_settings(**changes)
+    i18n.set_language(saved["language"])
     return get_settings()
 
 
@@ -702,13 +740,13 @@ def ct_plan(event_id: int):
     except (dl.ChurchToolsError, requests.RequestException) as exc:
         return _ct_error(exc, client.base_url)
     if agenda is None:
-        return error("Für diesen Termin gibt es keinen Ablaufplan.", 404)
+        return error("plan.noAgenda", 404)
     notes = []
     try:
         files = client.event_files(event_id)
     except (dl.ChurchToolsError, requests.RequestException) as exc:
         files = []
-        notes.append(f"Dateien am Termin nicht abrufbar: {exc}")
+        notes.append(i18n.t("plan.filesUnavailable", error=exc))
     for f in files:
         # Der Titel am Termin ist nur ein Anzeigename – Dateityp über den echten Dateinamen bestimmen.
         try:
@@ -725,7 +763,7 @@ def ct_plan(event_id: int):
             groups = client.service_groups()
         except (dl.ChurchToolsError, requests.RequestException) as exc:
             groups = {}
-            notes.append(f"Dienstgruppen nicht abrufbar, Technik-Notizen fehlen: {exc}")
+            notes.append(i18n.t("plan.servicesUnavailable", error=exc))
         for it in agenda.get("items") or []:
             it["_tech_note"] = playlist.tech_notes(it, groups)
     items = playlist.plan_items(agenda, matcher, settings.fuzzy)
@@ -769,16 +807,16 @@ def _macros_info(settings) -> dict:
 def put_playlist_settings():
     settings = playlist.PlaylistSettings.from_dict(request.get_json(silent=True))
     if settings.show_root and not (Path(settings.show_root).expanduser() / "Libraries").is_dir():
-        return error(f"Im Ordner „{settings.show_root}“ gibt es keinen Unterordner „Libraries“.")
+        return error("pp.noLibraries", dir=settings.show_root)
     if settings.macros_file:
         try:
             playlist.load_macros(Path(settings.macros_file).expanduser())
         except ValueError as exc:
-            return error(f"Makrodatei „{settings.macros_file}“: {exc}")
+            return error("pp.macroFile", file=settings.macros_file, error=exc)
     if settings.song_library and not Path(settings.song_library).expanduser().is_dir():
-        return error(f"Den Ordner „{settings.song_library}“ gibt es nicht.")
+        return error("pp.noFolder", dir=settings.song_library)
     if settings.silence_dir and not Path(settings.silence_dir).expanduser().is_dir():
-        return error(f"Den Ordner „{settings.silence_dir}“ gibt es nicht.")
+        return error("pp.noFolder", dir=settings.silence_dir)
     playlist.save_settings(settings)
     return playlist_library()
 
@@ -800,7 +838,7 @@ def _media_files(row: dict, settings: playlist.PlaylistSettings, tmp: Path, font
         raise RuntimeError("unbekannte Quelle")
     client = ct.get()
     if client is None:
-        raise RuntimeError("nicht bei ChurchTools angemeldet")
+        raise RuntimeError(i18n.t("ct.notLoggedInShort"))
     try:
         url, filename = client.file_meta(str(media.get("fileId")), str(media.get("name") or ""))
     except (dl.ChurchToolsError, requests.RequestException) as exc:
@@ -864,7 +902,7 @@ def make_playlist():
     name = " ".join((data.get("name") or "").split()) or "Ablaufplan"
     rows = data.get("items") or []
     if not isinstance(rows, list) or not rows:
-        return error("Der Ablaufplan ist leer.")
+        return error("plan.empty")
     settings, root, docs = _library()
     if isinstance(data.get("settings"), dict):
         # Ordner nur aus den gespeicherten Einstellungen, nicht aus dem Request
@@ -876,7 +914,7 @@ def make_playlist():
         entries, notes = playlist.playlist_entries(rows, settings, {d.rel: d for d in docs},
                                                    lambda row: _media_files(row, settings, Path(tmp), font_log))
         if not entries:
-            return error("Keine Einträge ausgewählt.")
+            return error("plan.noneSelected")
         bundle: dict = {}
         doc = playlist.build_playlist(name, entries, root, bundle, settings.embed_songs, fix_fonts, font_log)
         body = playlist.to_proplaylist(doc, bundle)
@@ -895,12 +933,10 @@ def make_playlist():
                     taken.add(arc.casefold())
                     zf.write(f, f"PowerPoint/{arc}")
             body, filename = buf.getvalue(), f"{dl.safe_filename(name)}.zip"
-            notes.append(f"{len(pptx)} PowerPoint-Datei(en) liegen im ZIP unter „PowerPoint“: in ProPresenter jeweils "
-                         "auf den Platzhalter „PowerPoint hier einfügen“ in der Playlist ziehen und als Präsentation "
-                         "importieren (Text bleibt bearbeitbar, Animationen sind als einzelne Folien aufgeteilt).")
+            notes.append(i18n.t("plan.pptxNote", count=len(pptx)))
     for doc_name, changes in font_log:
         for c in changes:
-            notes.append(f"Schrift „{c['from']}“ ersetzt durch „{c['to']}“ ({c['count']}×) in „{doc_name}“")
+            notes.append(i18n.t("plan.fontReplaced", source=c["from"], target=c["to"], count=c["count"], doc=doc_name))
     resp = send_file(io.BytesIO(body), mimetype="application/octet-stream", as_attachment=True,
                      download_name=filename)
     resp.headers["X-Playlist-Items"] = str(len(entries))
@@ -927,16 +963,16 @@ def fonts_settings():
     """body: {auto_replace?: bool, overrides?: {fehlende Schrift: Ersatz}}"""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
-        return error("Ungültige Anfrage.")
+        return error("common.badRequest")
     cur = fonts.load_settings()
     if "auto_replace" in data:
         if not isinstance(data["auto_replace"], bool):
-            return error("„auto_replace“ muss wahr oder falsch sein.")
+            return error("fonts.badAuto")
         cur["auto_replace"] = data["auto_replace"]
     if "overrides" in data:
         if not isinstance(data["overrides"], dict) or not all(
                 isinstance(k, str) and isinstance(v, str) for k, v in data["overrides"].items()):
-            return error("„overrides“ muss eine Zuordnung von Schriftnamen sein.")
+            return error("fonts.badOverrides")
         cur["overrides"] = data["overrides"]
     fonts.save_settings(cur)
     return jsonify(_fonts_json())
@@ -956,10 +992,10 @@ def fonts_fix():
     data = request.get_json(silent=True) or {}
     names = data.get("fonts")
     if names is not None and (not isinstance(names, list) or not all(isinstance(n, str) for n in names)):
-        return error("„fonts“ muss eine Liste von Schriftnamen oder null sein.")
+        return error("fonts.badList")
     _, root, _docs = _library()
     if not root:
-        return error("Kein ProPresenter-Ordner gefunden.")
+        return error("pp.noShowFolder")
     root_real = root.resolve()
     mapping = fonts.load_settings()["overrides"]
     wanted = {fonts.norm_family(n) for n in names} if names is not None else None
@@ -982,7 +1018,7 @@ def fonts_fix():
             shutil.copy2(real, dest)
             real.write_bytes(new)
         except OSError as exc:
-            return error(f"„{path.name}“ konnte nicht geschrieben werden: {exc}", 500)
+            return error("fonts.writeFailed", 500, name=path.name, error=exc)
         changed += 1
         for c in changes:
             agg = summary.setdefault(c["from"], {**c, "count": 0})
@@ -997,11 +1033,11 @@ def fonts_convert():
     Header X-Font-Replacements: URL-codierte JSON-Liste [{from, to, reason, count}]."""
     f = request.files.get("file")
     if f is None or not f.filename:
-        return error("Keine Datei hochgeladen.")
+        return error("upload.none")
     name = Path(f.filename).name
     ext = Path(name).suffix.lower()
     if ext not in (".pro", ".pptx"):
-        return error("Nur .pro- und .pptx-Dateien werden unterstützt.")
+        return error("fonts.onlyProPptx")
     mapping = fonts.load_settings()["overrides"]
     if ext == ".pro":
         body, changes = fonts.fix_pro_bytes(f.read(), mapping)
@@ -1012,7 +1048,7 @@ def fonts_convert():
             try:
                 changes = fonts.fix_pptx(src, dst, mapping)
             except (OSError, zipfile.BadZipFile):
-                return error("Die PowerPoint-Datei ist beschädigt oder kein .pptx.")
+                return error("pptx.broken")
             body = dst.read_bytes()
     resp = send_file(io.BytesIO(body), mimetype="application/octet-stream", as_attachment=True, download_name=name)
     resp.headers["X-Font-Replacements"] = quote(json.dumps(changes, ensure_ascii=False))
@@ -1027,10 +1063,10 @@ def pptx_for_propresenter():
     from songbridge import pptx_prep
     f = request.files.get("file")
     if f is None or not f.filename:
-        return error("Keine Datei hochgeladen.")
+        return error("upload.none")
     name = Path(f.filename).name
     if Path(name).suffix.lower() != ".pptx":
-        return error("Nur .pptx-Dateien werden unterstützt (ältere .ppt bitte in PowerPoint als .pptx speichern).")
+        return error("pptx.onlyPptx")
     opts = pptx_prep.Options.load()
     if not opts.font_map:
         opts.font_map = fonts.load_settings()["overrides"]
@@ -1041,9 +1077,9 @@ def pptx_for_propresenter():
         try:
             rep = pptx_prep.prepare(src, dst, opts, log=lambda m: None)
         except (zipfile.BadZipFile, KeyError) as exc:
-            return error(f"Die PowerPoint-Datei ist beschädigt oder kein .pptx ({exc}).")
+            return error("pptx.brokenDetail", error=exc)
         except Exception as exc:  # noqa: BLE001 – verständliche Meldung statt 500
-            return error(f"Die Datei konnte nicht vorbereitet werden: {exc}", 500)
+            return error("pptx.failed", 500, error=exc)
         body = dst.read_bytes()
     resp = send_file(io.BytesIO(body), mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation",
                      as_attachment=True, download_name=dst.name)
@@ -1091,7 +1127,7 @@ def import_diff():
     data = request.get_json(silent=True) or {}
     with job.lock:
         if job.running:
-            return error("Ein Import läuft gerade.", 409)
+            return error("import.running", 409)
     try:
         songs = list(client.iter_songs())
     except (dl.ChurchToolsError, requests.RequestException) as exc:
@@ -1153,10 +1189,10 @@ def start_import():
     data = request.get_json(silent=True) or {}
     with job.lock:
         if job.running:
-            return error("Ein Import läuft bereits.", 409)
+            return error("import.running", 409)
         plan = job.plan
         if plan is None:
-            return error("Bitte zuerst den Abgleich mit ChurchTools durchführen.", 409)
+            return error("import.checkFirst", 409)
         only = {str(x) for x in data["only"]} if isinstance(data.get("only"), list) else None
         delete = {str(x) for x in data.get("delete") or []}
         job.running, job.log, job.summary, job.started = True, [], None, time.time()
@@ -1226,10 +1262,10 @@ def pp_duplicates_delete():
     for raw in data.get("paths") or []:
         p = Path(str(raw)).resolve()
         if p.suffix.lower() != ".pro" or not p.is_file() or p.parent not in allowed:
-            return error(f"Datei nicht erlaubt oder nicht gefunden: {raw}")
+            return error("dupes.badFile", file=raw)
         paths.append(p)
     if not paths:
-        return error("Keine Dateien ausgewählt.")
+        return error("dupes.noneSelected")
     moved, failed, folder = pp_sync.delete_to_backup(paths, BACKUP_DIR)
     # Merken, welche Datei statt der gelöschten behalten wurde – sonst meldet der Abgleich das Lied als fehlend.
     aliases = load_aliases()
@@ -1253,10 +1289,10 @@ def pp_write():
     data = request.get_json(silent=True) or {}
     ids = {str(i) for i in data.get("ids") or []}
     if not ids:
-        return error("Keine Lieder ausgewählt.")
+        return error("sync.noneSelected")
     pp_dir = _pp_dir()
     if not pp_dir or not pp_dir.is_dir():
-        return error("Keine ProPresenter-Lieder-Bibliothek gefunden – bitte unter Einstellungen den Ordner angeben.")
+        return error("sync.noLibrary")
     index = dl.load_index(SONGS_DIR)
     rows = {r.db.id: r for r in pp_sync.diff(SONGS_DIR, pp_dir, index, pro_export.load_style(), load_aliases()) if r.db and r.db.id in ids}
     targets, chosen, skipped = {}, [], []
@@ -1273,7 +1309,7 @@ def pp_write():
         targets[sid] = target
         chosen.append(r.db)
     if not chosen:
-        return error("Nichts zu schreiben – die Auswahl ist schon aktuell." if not skipped else "; ".join(skipped))
+        return error("sync.nothing") if not skipped else error("common.raw", message="; ".join(skipped))
     written, failed, backup = pp_sync.write_to_library(chosen, pp_dir, pro_export.load_style(), index,
                                                        SONGS_DIR, targets, BACKUP_DIR)
     return jsonify({"written": written, "failed": failed + skipped, "dir": str(pp_dir),
@@ -1282,147 +1318,23 @@ def pp_write():
 
 @app.get("/api/config")
 def config():
-    return jsonify({"defaultUrl": dl.DEFAULT_URL, "songsDir": str(SONGS_DIR), "version": updater.VERSION})
-
-
-# ------------------------------------------------------------------------ Updates
-
-
-def update_status() -> dict:
-    return {**updater.updater.status(), "auto": load_app_settings()["auto_update"]}
-
-
-@app.get("/api/update")
-def get_update():
-    return jsonify(update_status())
-
-
-@app.post("/api/update/check")
-def check_update():
-    if updater.can_update()[0]:
-        updater.updater.check()
-    return jsonify(update_status())
-
-
-@app.put("/api/update/settings")
-def put_update_settings():
-    save_app_settings(auto_update=bool((request.get_json(silent=True) or {}).get("auto")))
-    return jsonify(update_status())
-
-
-@app.post("/api/update/install")
-def install_update():
-    """Neue Fassung laden, Programmdatei ersetzen und neu starten (die Seite lädt sich danach neu)."""
-    up = updater.updater
-    latest = up.status()["available"]
-    if not latest:
-        return error("Kein Update verfügbar.")
-    with up.lock:
-        if up.installing:
-            return error("Update läuft bereits.", 409)
-        up.installing = True
-    try:
-        up.install(latest)
-    except updater.UpdateError as exc:
-        with up.lock:
-            up.installing = False
-        return error(str(exc))
-    if not updater.CAN_RESTART:  # macOS: beenden, der Benutzer öffnet die neue Version selbst
-        print(f"Version {latest['version']} installiert. Programm wird beendet.\n{updater.REOPEN_HINT}")
-        threading.Timer(1.0, os._exit, args=(0,)).start()
-        return jsonify({"ok": True, "version": latest["version"], "restart": False})
-    port = request.host.rsplit(":", 1)[-1]
-    # Antwort erst ausliefern, dann neu starten
-    threading.Timer(1.0, updater.restart, args=(["--port", port, "--no-browser", "--after-update"],)).start()
-    return jsonify({"ok": True, "version": latest["version"], "restart": True})
-
-
-def _update_loop(first_delay: float) -> None:
-    """Prüft regelmäßig auf Updates; installiert wird im Betrieb nur auf Knopfdruck (Banner in der Oberfläche)."""
-    time.sleep(first_delay)
-    while True:
-        updater.updater.check()
-        time.sleep(updater.CHECK_INTERVAL)
-
-
-def _update_on_start(args) -> None:
-    """Beim Start (noch bevor der Server läuft, also ohne laufende Arbeit zu stören) automatisch aktualisieren."""
-    updater.cleanup_old()
-    if args.after_update or not updater.can_update()[0] or not load_app_settings()["auto_update"]:
-        return
-    print(f"Version {updater.VERSION} – suche nach Updates …")
-    latest = updater.updater.check(timeout=5)
-    if not latest or latest.get("migrate"):  # Umstieg auf die Desktop-App: Hinweis in der Oberfläche
-        return
-    try:
-        updater.updater.install(latest)
-    except updater.UpdateError as exc:
-        print(f"Update nicht möglich: {exc}")
-        return
-    if not updater.CAN_RESTART:
-        print(updater.REOPEN_HINT)
-        os._exit(0)
-    print("Starte neu …")
-    updater.restart(sys.argv[1:] + ["--after-update"])
-
-
-# ------------------------------------------------------------------------ Seite
-
-
-@app.get("/")
-def index():
-    return send_from_directory(BASE_DIR / "web", "index.html")
-
-
-def _port_in_use(port: int) -> bool:
-    import socket
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.settimeout(0.5)
-        return sock.connect_ex(("127.0.0.1", port)) == 0
+    return jsonify({"defaultUrl": dl.DEFAULT_URL, "songsDir": str(SONGS_DIR), "version": VERSION})
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Lokale Weboberfläche für die Liederdatenbank")
-    parser.add_argument("--port", type=int, default=5005)
-    parser.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
-    parser.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)
+    """Startet den Dienst für die Desktop-App. Die App übergibt Port, Zugangsschlüssel und --watch-stdin."""
+    parser = argparse.ArgumentParser(description="SongBridge-Dienst (wird von der SongBridge-App gestartet)")
     parser.add_argument("--desktop", action="store_true", help="Als Hintergrunddienst der Desktop-App starten")
-    parser.add_argument("--token", default="", help="Zugangsschlüssel (nur mit --desktop)")
-    parser.add_argument("--watch-stdin", action="store_true", help="Beenden, sobald stdin endet (nur mit --desktop)")
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--token", default="", help="Zugangsschlüssel (mindestens 16 Zeichen)")
+    parser.add_argument("--watch-stdin", action="store_true", help="Beenden, sobald stdin endet")
     args = parser.parse_args()
-    url = f"http://127.0.0.1:{args.port}"
+    if len(args.token) < 16:
+        parser.error("Bitte die SongBridge-App starten (der Dienst braucht --token mit mindestens 16 Zeichen).")
     paths.ensure_data_dir()
-    if args.desktop:
-        from songbridge import desktop
-        if len(args.token) < 16:
-            parser.error("--desktop braucht --token mit mindestens 16 Zeichen")
-        desktop.run(app, args.port, args.token, args.watch_stdin)
-        return
-    _update_on_start(args)
-    if args.after_update:  # alte Fassung gibt den Port gerade erst frei
-        for _ in range(60):
-            if not _port_in_use(args.port):
-                break
-            time.sleep(0.5)
-    if _port_in_use(args.port):  # läuft schon (z. B. zweiter Doppelklick) -> nur Browser öffnen
-        print(f"SongBridge läuft bereits auf {url}")
-        if not args.no_browser:
-            webbrowser.open(url)
-        return
-    print(f"SongBridge {updater.VERSION} läuft auf {url}  (Beenden: dieses Fenster schließen oder Strg+C)")
-    if updater.can_update()[0]:
-        threading.Thread(target=_update_loop, args=(5 if args.after_update else 60,), daemon=True).start()
-    print(f"Datenordner: {paths.DATA_DIR}")
-    print(f"Liederordner: {SONGS_DIR}")
-    if not args.no_browser:
-        threading.Timer(1.0, webbrowser.open, args=(url,)).start()
-    # Ohne Flask-Startbanner/Anfrageprotokoll: das Fenster zeigt nur, was für Benutzer wichtig ist.
-    import logging
-    import flask.cli
-    logging.getLogger("werkzeug").setLevel(logging.ERROR)
-    flask.cli.show_server_banner = lambda *a, **k: None
-    # Nur lokal erreichbar – Zugangsdaten gehen über diesen Server.
-    app.run(host="127.0.0.1", port=args.port, debug=False, threaded=True)
+    i18n.set_language(load_app_settings()["language"])
+    from songbridge import desktop
+    desktop.run(app, args.port, args.token, args.watch_stdin, VERSION)
 
 
 if __name__ == "__main__":

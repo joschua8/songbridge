@@ -18,7 +18,8 @@ a = Analysis(
     [str(Path(SPECPATH) / "main.py")],
     pathex=[str(ROOT), str(PROTO)],  # the *_pb2 modules import each other without a package prefix
     datas=[
-        (str(PKG / "web"), "songbridge/web"),
+        (str(PKG / "i18n" / "de.json"), "songbridge/i18n"),
+        (str(PKG / "i18n" / "en.json"), "songbridge/i18n"),
         (str(PKG / "resources"), "songbridge/resources"),
         (str(PROTO / "LICENSE-ProPresenter7-Proto"), "songbridge/propresenter/proto"),
         *copy_metadata("keyring"),  # keyring finds its backends (system keychain) via the package metadata

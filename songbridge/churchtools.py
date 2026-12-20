@@ -31,6 +31,7 @@ from typing import Callable
 
 import requests
 
+from songbridge import i18n
 from songbridge.songs.sng import is_edited_file, is_manual_file
 
 DEFAULT_URL = ""  # keine Vorgabe – jede Gemeinde trägt ihre eigene Adresse ein
@@ -41,7 +42,7 @@ def normalize_url(url: str) -> str:
     """Adresse wie eingegeben -> https://…, ohne „/“ am Ende. Leer -> ChurchToolsError."""
     url = (url or "").strip().rstrip("/")
     if not url:
-        raise ChurchToolsError(f"Bitte die ChurchTools-Adresse angeben (z. B. {URL_EXAMPLE}).")
+        raise ChurchToolsError("ct.needUrl", example=URL_EXAMPLE)
     if "://" not in url:
         url = "https://" + url
     return url
@@ -50,8 +51,8 @@ PAGE_SIZE = 100
 INDEX_NAME = "churchtools_index.json"
 
 
-class ChurchToolsError(RuntimeError):
-    pass
+class ChurchToolsError(i18n.Message, RuntimeError):
+    """Fehler beim Zugriff auf ChurchTools: Schlüssel und Parameter, str() ist der übersetzte Text."""
 
 
 def _api_message(resp: requests.Response) -> str:
@@ -83,19 +84,19 @@ class ChurchToolsClient:
             timeout=30,
         )
         if resp.status_code != 200:
-            raise ChurchToolsError(f"Login fehlgeschlagen (HTTP {resp.status_code}): {_api_message(resp)}")
+            raise ChurchToolsError("ct.loginFailed", status=resp.status_code, detail=_api_message(resp))
         data = resp.json().get("data", {})
         if data.get("status") == "totp":
             code = get_totp()
             if not code:
-                raise ChurchToolsError("Zwei-Faktor-Code erforderlich")
+                raise ChurchToolsError("ct.totpRequired")
             resp = self.session.post(
                 self._url("login/totp"),
                 json={"code": code, "personId": data.get("personId")},
                 timeout=30,
             )
             if resp.status_code != 200:
-                raise ChurchToolsError(f"2FA fehlgeschlagen (HTTP {resp.status_code}): {resp.text[:300]}")
+                raise ChurchToolsError("ct.totpFailed", status=resp.status_code, detail=resp.text[:300])
         return self._check_whoami()
 
     def login_with_token(self, token: str) -> str:
@@ -106,10 +107,10 @@ class ChurchToolsClient:
         """Prüft die Anmeldung und gibt den Namen des Benutzers zurück."""
         resp = self.session.get(self._url("whoami"), timeout=30)
         if resp.status_code != 200:
-            raise ChurchToolsError(f"Anmeldung nicht gültig (HTTP {resp.status_code})")
+            raise ChurchToolsError("ct.invalid", status=resp.status_code)
         person = resp.json().get("data", {})
         if not person.get("id"):
-            raise ChurchToolsError("Anmeldung nicht gültig (anonymer Benutzer)")
+            raise ChurchToolsError("ct.anonymous")
         return f"{person.get('firstName', '')} {person.get('lastName', '')}".strip()
 
     def iter_songs(self):
@@ -119,7 +120,7 @@ class ChurchToolsClient:
                 self._url("songs"), params={"page": page, "limit": PAGE_SIZE}, timeout=60
             )
             if resp.status_code != 200:
-                raise ChurchToolsError(f"Liederliste nicht abrufbar (HTTP {resp.status_code}): {resp.text[:300]}")
+                raise ChurchToolsError("ct.songsFailed", status=resp.status_code, detail=resp.text[:300])
             body = resp.json()
             yield from body.get("data", [])
             pagination = body.get("meta", {}).get("pagination", {})
@@ -130,9 +131,9 @@ class ChurchToolsClient:
     def _get_data(self, path: str, what: str, **params):
         resp = self.session.get(self._url(path), params=params or None, timeout=60)
         if resp.status_code == 401:
-            raise ChurchToolsError(f"{what}: nicht (mehr) angemeldet")
+            raise ChurchToolsError("ct.notLoggedIn", what=what)
         if resp.status_code != 200:
-            raise ChurchToolsError(f"{what} nicht abrufbar (HTTP {resp.status_code}): {_api_message(resp)}")
+            raise ChurchToolsError("ct.fetchFailed", what=what, status=resp.status_code, detail=_api_message(resp))
         return resp.json()
 
     def events(self, date_from: str, date_to: str) -> list[dict]:
@@ -152,9 +153,9 @@ class ChurchToolsClient:
         if resp.status_code == 404:
             return None
         if resp.status_code == 401:
-            raise ChurchToolsError("Ablaufplan: nicht (mehr) angemeldet")
+            raise ChurchToolsError("ct.notLoggedIn", what=i18n.t("ct.what.agenda"))
         if resp.status_code != 200:
-            raise ChurchToolsError(f"Ablaufplan nicht abrufbar (HTTP {resp.status_code}): {_api_message(resp)}")
+            raise ChurchToolsError("ct.fetchFailed", what=i18n.t("ct.what.agenda"), status=resp.status_code, detail=_api_message(resp))
         return resp.json().get("data") or None
 
     def service_groups(self) -> dict[str, str]:
@@ -182,7 +183,7 @@ class ChurchToolsClient:
         data = self._get_data(f"files/{file_id}/meta", "Datei").get("data") or {}
         url = data.get("fileUrl") or ""
         if not url:
-            raise ChurchToolsError(f"Datei {file_id}: keine Download-Adresse")
+            raise ChurchToolsError("ct.noDownloadUrl", id=file_id)
         return url, file_display_name(data.get("name"), title, data.get("filename"))
 
     def download(self, file_url: str, target: Path) -> None:
@@ -190,7 +191,7 @@ class ChurchToolsClient:
             file_url = f"{self.base_url}/{file_url.lstrip('/')}"
         with self.session.get(file_url, stream=True, timeout=120) as resp:
             if resp.status_code != 200:
-                raise ChurchToolsError(f"HTTP {resp.status_code}")
+                raise ChurchToolsError("ct.http", status=resp.status_code)
             tmp = target.with_suffix(target.suffix + ".part")
             with open(tmp, "wb") as fh:
                 for chunk in resp.iter_content(chunk_size=65536):
@@ -420,7 +421,7 @@ def sync(
             continue
         try:
             if is_manual_file(target):
-                raise ChurchToolsError("Zieldatei ist ein von Hand erfasstes Lied – wird nicht überschrieben")
+                raise ChurchToolsError("ct.manualTarget")
             client.download(it.file_url, target)
             result.downloaded.append(it.rel)
             result.index[it.rel] = it.entry

@@ -1,6 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { IPC, type BackendStatus, type SongBridgeBridge, type UpdateStatus } from "../shared/types";
-import { mountUpdateToast } from "./toast";
 
 function subscribe<T>(channel: string, cb: (value: T) => void): () => void {
   const listener = (_e: unknown, value: T) => cb(value);
@@ -9,7 +8,12 @@ function subscribe<T>(channel: string, cb: (value: T) => void): () => void {
 }
 
 const bridge: SongBridgeBridge = {
-  app: { platform: process.platform },
+  app: {
+    platform: process.platform,
+    locale: () => ipcRenderer.invoke(IPC.appLocale) as Promise<string>,
+    setLanguage: (lang) => ipcRenderer.invoke(IPC.appLanguage, lang) as Promise<void>,
+    onOpenSettings: (cb) => subscribe(IPC.openSettings, cb),
+  },
   backend: {
     status: () => ipcRenderer.invoke(IPC.backendGet) as Promise<BackendStatus>,
     onStatus: (cb) => subscribe(IPC.backendStatus, cb),
@@ -21,14 +25,9 @@ const bridge: SongBridgeBridge = {
     check: () => ipcRenderer.invoke(IPC.updateCheck) as Promise<void>,
     restartNow: () => ipcRenderer.invoke(IPC.updateRestart) as Promise<void>,
     later: () => ipcRenderer.invoke(IPC.updateLater) as Promise<void>,
+    setAuto: (on) => ipcRenderer.invoke(IPC.updateAuto, on) as Promise<void>,
   },
   openLogs: () => ipcRenderer.invoke(IPC.openLogs) as Promise<void>,
 };
 
 contextBridge.exposeInMainWorld("songbridge", bridge);
-
-// Stufe 1: Die bisherige Oberfläche (vom Backend, http://127.0.0.1) kennt den Update-Hinweis noch nicht –
-// er wird hier eingeblendet. Die neue React-Oberfläche (app://) zeigt ihn selbst.
-if (location.protocol === "http:") {
-  window.addEventListener("DOMContentLoaded", () => mountUpdateToast(document, bridge.update));
-}

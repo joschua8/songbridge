@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { UpdateStatus } from "../../shared/types";
+import type { UpdateDisabledReason, UpdateStatus } from "../../shared/types";
 import { log } from "../log";
 
 export const CHECK_INTERVAL_MS = 6 * 3600 * 1000;
@@ -35,7 +35,7 @@ export class UpdateController extends EventEmitter {
     current: string,
     private readonly impl: PlatformUpdater | null,
     private readonly hooks: UpdateHooks,
-    disabledReason = "",
+    disabledReason?: UpdateDisabledReason,
   ) {
     super();
     this.status = impl
@@ -53,6 +53,11 @@ export class UpdateController extends EventEmitter {
       this.timer = setTimeout(tick, interval);
     };
     this.timer = setTimeout(tick, firstDelay);
+  }
+
+  /** Einstellung „automatisch aktualisieren“ geändert: gilt ab der nächsten planmäßigen Suche. */
+  setAuto(on: boolean): void {
+    if (this.impl) this.set({ auto: on });
   }
 
   stop(): void {
