@@ -192,22 +192,41 @@ export function ConnectionBar({ source, target, label, onClick, title }: { sourc
     : <section className="sb-conn" aria-label={label}>{body}</section>;
 }
 
-export interface SidebarItem { id: string; label: string; icon: IconName; /** Ergänzt: Zähler oder Punkt rechts. */ extra?: ReactNode; group?: "main" | "foot" }
-export function Sidebar({ items, value, onChange, footer, label }: { items: SidebarItem[]; value: string; onChange?: (id: string) => void; footer?: ReactNode; label: string }) {
+export interface SidebarItem {
+  id: string; label: string; icon: IconName;
+  /** Ergänzt: Zähler oder Punkt rechts. */ extra?: ReactNode;
+  /** "foot": unten über dem Fußbereich. Sonst die Überschrift der Gruppe, in der der Eintrag steht. */ group?: string;
+}
+export function Sidebar({ items, value, onChange, footer, status, label }: {
+  items: SidebarItem[]; value: string; onChange?: (id: string) => void; footer?: ReactNode; status?: ReactNode; label: string;
+}) {
   const item = (i: SidebarItem) => (
     <li key={i.id}>
-      <button type="button" className="sb-nav" data-nav={i.id} aria-current={i.id === value ? "page" : undefined} onClick={() => onChange?.(i.id)}>
-        <Icon name={i.icon} size={18} />{i.label}{i.extra}
+      <button type="button" className="sb-nav" data-nav={i.id} title={i.label} aria-current={i.id === value ? "page" : undefined} onClick={() => onChange?.(i.id)}>
+        <Icon name={i.icon} size={18} /><span className="sb-nav-label">{i.label}</span>{i.extra}
       </button>
     </li>
   );
-  const main = items.filter((i) => i.group !== "foot");
+  const groups: [string, SidebarItem[]][] = [];
+  for (const i of items.filter((x) => x.group !== "foot")) {
+    const g = i.group ?? "";
+    const last = groups[groups.length - 1];
+    if (last && last[0] === g) last[1].push(i); else groups.push([g, [i]]);
+  }
   const foot = items.filter((i) => i.group === "foot");
   return (
     <nav className="sb-side" aria-label={label}>
       <div className="sb-side-logo"><Logo size={28} wordmark /></div>
-      <ul>{main.map(item)}</ul>
+      <div className="sb-side-groups">
+        {groups.map(([g, list], n) => (
+          <div key={n} className="sb-side-group">
+            {g && <span className="sb-side-eyebrow">{g}</span>}
+            <ul>{list.map(item)}</ul>
+          </div>
+        ))}
+      </div>
       <div className="sb-side-foot">
+        {status}
         {foot.length > 0 && <ul>{foot.map(item)}</ul>}
         {footer}
       </div>

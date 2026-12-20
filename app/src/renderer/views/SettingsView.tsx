@@ -17,12 +17,16 @@ export function SettingsView() {
   return (
     <Page title={t("settings.title")} lead={t("settings.lead")}>
       <div className="settings">
-        <AccountCard />
-        <AppearanceCard />
-        <FoldersCard />
-        <MacrosCard />
-        <UpdatesCard />
-        <DatabaseCard />
+        <div className="settings-col">
+          <AccountCard />
+          <AppearanceCard />
+          <UpdatesCard />
+          <DatabaseCard />
+        </div>
+        <div className="settings-col">
+          <FoldersCard />
+          <MacrosCard />
+        </div>
       </div>
     </Page>
   );
