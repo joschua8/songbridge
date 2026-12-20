@@ -3,11 +3,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { IPC } from "../shared/types";
+import { IPC, type UpdateDisabledReason } from "../shared/types";
 import { isDevVersion } from "../shared/version";
 import { Backend, backendCommand } from "./backend";
 import { log } from "./log";
-import { buildMenu } from "./menu";
+import { buildMenu, type MenuLanguage } from "./menu";
 import { logsDir } from "./paths";
 import { UpdateController, type PlatformUpdater } from "./updater/index";
 import { macUpdater } from "./updater/mac";
@@ -41,14 +41,15 @@ function main(): void {
   );
   const updates = new UpdateController(app.getVersion(), createPlatformUpdater(), {
     autoEnabled: async () => {
-      const r = await backendFetch("/api/update");
-      return r.ok ? Boolean(((await r.json()) as { auto?: boolean }).auto ?? true) : true;
+      const r = await backendFetch("/api/settings");
+      return r.ok ? Boolean(((await r.json()) as { autoUpdate?: boolean }).autoUpdate ?? true) : true;
     },
     busy: async () => {
       const r = await backendFetch("/api/desktop/busy");
       return r.ok && Boolean(((await r.json()) as { busy?: boolean }).busy);
     },
-  }, updateDisabledReason());
+  }, updateDisabledReason() || undefined);
+  let language: MenuLanguage = app.getLocale().toLowerCase().startsWith("de") ? "de" : "en";
 
   function createPlatformUpdater(): PlatformUpdater | null {
     if (updateDisabledReason()) return null;
@@ -74,13 +75,7 @@ function main(): void {
   backend.on("status", (s) => {
     log(`Backend: ${s.state}${s.port ? ` (Port ${s.port})` : ""}`);
     send(IPC.backendStatus, s);
-    if (!win) return;
-    if (s.state === "ready") {
-      // Stufe 1: die bisherige Oberfläche kommt vom Backend selbst. Der Token setzt dort einen Cookie.
-      void win.loadURL(`${backend.baseUrl}/?token=${backend.token}`);
-    } else if (!win.webContents.getURL().startsWith("app://")) {
-      void win.loadURL(APP_URL); // Ladebildschirm bzw. Fehlerseite
-    }
+    if (s.state === "ready") void loadLanguage();
   });
   updates.on("status", (s) => send(IPC.updateStatus, s));
 
@@ -93,6 +88,29 @@ function main(): void {
   ipcMain.handle(IPC.updateRestart, () => updates.restartNow());
   ipcMain.handle(IPC.updateLater, () => undefined);
   ipcMain.handle(IPC.openLogs, () => shell.openPath(logsDir()));
+  ipcMain.handle(IPC.appLocale, () => app.getLocale());
+  ipcMain.handle(IPC.appLanguage, (_e, lang: unknown) => setLanguage(lang === "en" ? "en" : "de"));
+  ipcMain.handle(IPC.updateAuto, (_e, on: unknown) => updates.setAuto(Boolean(on)));
+
+  const menuActions = {
+    checkUpdates: () => void updates.check(),
+    openLogs: () => void shell.openPath(logsDir()),
+    openSettings: () => send(IPC.openSettings, null),
+  };
+  function setLanguage(lang: MenuLanguage): void {
+    language = lang;
+    buildMenu(language, menuActions);
+  }
+  /** Gespeicherte Sprache aus dem Backend (beim ersten Start noch leer: dann gilt die Systemsprache). */
+  async function loadLanguage(): Promise<void> {
+    try {
+      const r = await backendFetch("/api/settings");
+      const lang = ((await r.json()) as { language?: string }).language;
+      if (lang === "de" || lang === "en") setLanguage(lang);
+    } catch {
+      /* Menü bleibt in der Systemsprache */
+    }
+  }
 
   // ------------------------------------------------------------------ App
 
@@ -111,11 +129,7 @@ function main(): void {
       return net.fetch(pathToFileURL(file).toString());
     });
     setupDownloads();
-    buildMenu({
-      checkUpdates: () => void updates.check(),
-      openLogs: () => void shell.openPath(logsDir()),
-      openSettings: () => void win?.webContents.executeJavaScript("typeof showTab === 'function' && showTab('settings')").catch(() => undefined),
-    });
+    buildMenu(language, menuActions);
 
     win = createMainWindow(join(__dirname, "..", "preload", "index.js"), app.isPackaged ? undefined : iconPath);
     guardNavigation(win);
@@ -137,7 +151,7 @@ function main(): void {
   // ------------------------------------------------------------------ Hilfen
 
   function guardNavigation(w: BrowserWindow): void {
-    const allowed = (url: string) => url.startsWith("app://songbridge/") || (!!backend.baseUrl && url.startsWith(backend.baseUrl + "/"));
+    const allowed = (url: string) => url.startsWith("app://songbridge/");
     w.webContents.on("will-navigate", (e, url) => {
       if (allowed(url)) return;
       e.preventDefault();
@@ -180,15 +194,22 @@ function main(): void {
     };
     const timer = setTimeout(() => fail(`Zeitüberschreitung, Backend: ${backend.status.state}\n${backend.status.logTail ?? ""}`), 120_000);
     backend.on("status", (s) => s.state === "failed" && fail(`Backend startet nicht:\n${s.logTail ?? ""}`));
-    w.webContents.on("did-finish-load", async () => {
-      if (!backend.baseUrl || !w.webContents.getURL().startsWith(backend.baseUrl)) return;
+    // Die Oberfläche bleibt auf app://; sobald der Dienst bereit ist, baut React die Seitenleiste auf.
+    backend.on("status", async (s) => {
+      if (s.state !== "ready") return;
       try {
         const config = (await (await backendFetch("/api/config")).json()) as { version?: string };
-        const nav = (await w.webContents.executeJavaScript("document.querySelectorAll('.nav-item').length")) as number;
-        const bridge = (await w.webContents.executeJavaScript("typeof window.songbridge?.update?.check")) as string;
         if (!config.version) return fail("/api/config ohne Version");
+        let nav = 0;
+        for (let i = 0; i < 60 && !nav; i++) {
+          await new Promise((r) => setTimeout(r, 500));
+          nav = (await w.webContents.executeJavaScript("document.querySelectorAll('.sb-nav').length")) as number;
+        }
+        const bridge = (await w.webContents.executeJavaScript("typeof window.songbridge?.update?.check")) as string;
         if (!nav) return fail("Oberfläche ohne Seitenleiste");
         if (bridge !== "function") return fail("Preload-Brücke fehlt");
+        const errors = (await w.webContents.executeJavaScript("document.querySelectorAll('.ui-notice.is-error').length")) as number;
+        if (errors) return fail(`Oberfläche zeigt ${errors} Fehlermeldung(en)`);
         clearTimeout(timer);
         log(`SMOKE OK: App ${app.getVersion()}, Backend ${config.version}, ${nav} Menüpunkte`);
         app.exit(0);
@@ -199,12 +220,13 @@ function main(): void {
   }
 }
 
-function updateDisabledReason(): string {
-  if (SMOKE) return "Smoke-Test";
-  if (!app.isPackaged) return "Aus dem Quellcode gestartet.";
-  if (isDevVersion(app.getVersion())) return "Entwickler-Build (develop): keine automatischen Updates.";
-  if (process.env.SONGBRIDGE_NO_UPDATE) return "Abgeschaltet (SONGBRIDGE_NO_UPDATE).";
-  if (process.platform === "darwin" && process.arch !== "arm64") return "Für Macs mit Intel-Prozessor gibt es keine Updates.";
-  if (process.platform !== "win32" && process.platform !== "darwin") return "Für dieses Betriebssystem gibt es keine Updates.";
+/** Warum es keine Updates gibt (Text dazu in der Oberfläche, update.reason.*). Leer: Updates möglich. */
+function updateDisabledReason(): UpdateDisabledReason | "" {
+  if (SMOKE) return "smoke";
+  if (!app.isPackaged) return "source";
+  if (isDevVersion(app.getVersion())) return "dev";
+  if (process.env.SONGBRIDGE_NO_UPDATE) return "env";
+  if (process.platform === "darwin" && process.arch !== "arm64") return "intel";
+  if (process.platform !== "win32" && process.platform !== "darwin") return "os";
   return "";
 }

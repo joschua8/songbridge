@@ -30,6 +30,7 @@ from datetime import datetime
 from pathlib import Path, PureWindowsPath
 from urllib.parse import quote
 
+from songbridge import i18n
 from songbridge.paths import DATA_DIR
 from songbridge.propresenter import proto  # noqa: F401  (pb2-Module in den Suchpfad)
 
@@ -1313,7 +1314,7 @@ def playlist_entries(rows: list[dict], settings: PlaylistSettings, docs_by_rel: 
             try:
                 files = resolve_media(row) if resolve_media else []
             except RuntimeError as exc:
-                notes.append(f"„{title}“: {exc} – übersprungen.")
+                notes.append(i18n.t("plan.mediaSkipped", title=title, error=exc))
                 continue
             if files:
                 name = Path(title).stem if (row.get("media") or {}).get("source") == "ct" else title
@@ -1325,7 +1326,7 @@ def playlist_entries(rows: list[dict], settings: PlaylistSettings, docs_by_rel: 
                     continue
                 entries.append({"kind": "pro" if is_pro else "media", "name": name, "files": files})
             else:
-                notes.append(f"„{title}“: keine Dateien – übersprungen.")
+                notes.append(i18n.t("plan.noFiles", title=title))
         elif kind == "song":
             rel = row.get("rel") or ""
             d = docs_by_rel.get(rel)
@@ -1333,12 +1334,12 @@ def playlist_entries(rows: list[dict], settings: PlaylistSettings, docs_by_rel: 
                 entries.append({"kind": "presentation", "name": nfc(d.name), "rel": d.rel,
                                 "notes": (row.get("tech_note") or "").strip()})
             elif rel:
-                notes.append(f"„{title}“: Präsentation {rel} nicht (mehr) in der Bibliothek – übersprungen.")
+                notes.append(i18n.t("plan.presentationGone", title=title, rel=rel))
             elif settings.missing_as_header:
                 entries.append({"kind": "header", "name": f"{title} (fehlt in ProPresenter)", "color": MISSING_COLOR})
-                notes.append(f"„{title}“ nicht in der ProPresenter-Bibliothek gefunden – als Kopfzeile eingefügt.")
+                notes.append(i18n.t("plan.missingHeader", title=title))
             else:
-                notes.append(f"„{title}“ nicht in der ProPresenter-Bibliothek gefunden – weggelassen.")
+                notes.append(i18n.t("plan.missingLeftOut", title=title))
         elif title:
             color = settings.header_color if kind == "header" else settings.item_color
             if row.get("auto") == "skipped":

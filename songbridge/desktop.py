@@ -4,12 +4,11 @@ Die App startet `songbridge-backend --desktop --port 0 --token <zufällig> --wat
 
   * Der Server hört nur auf 127.0.0.1, auf einem freien Port. Sobald er bereit ist, schreibt er genau eine
     Zeile `SONGBRIDGE_READY {"port": 51234}` auf stdout – daran erkennt die App den Port.
-  * Jede Anfrage braucht den Zugangsschlüssel: als Header `X-SongBridge-Token` (neue Oberfläche, Herkunft
-    app://songbridge) oder als Cookie (die alte Oberfläche, die vom Server selbst kommt; der Cookie wird beim
-    ersten Aufruf von `/?token=…` gesetzt). So kann keine Webseite im Browser die lokale Schnittstelle nutzen.
+  * Jede Anfrage braucht den Zugangsschlüssel als Header `X-SongBridge-Token`. CORS gibt es nur für die
+    Oberfläche der App (Herkunft app://songbridge). So kann keine Webseite im Browser die Schnittstelle nutzen.
   * `--watch-stdin`: Die App hält stdin offen. Endet es (App beendet oder abgestürzt), beendet sich auch der
     Dienst – es bleiben keine verwaisten Prozesse zurück.
-  * Updates macht die App selbst; der eingebaute Updater bleibt aus.
+  * Updates macht die App selbst.
 """
 
 from __future__ import annotations
@@ -22,16 +21,18 @@ import os
 import sys
 import threading
 
-from flask import Flask, Response, g, jsonify, redirect, request
+from flask import Flask, Response, g, jsonify, request
 from werkzeug.serving import make_server
 
-from songbridge import paths, updater
+from songbridge import paths
 
 APP_ORIGIN = "app://songbridge"
 TOKEN_HEADER = "X-SongBridge-Token"
-TOKEN_COOKIE = "songbridge_token"
 READY_PREFIX = "SONGBRIDGE_READY "
 BUSY_PATH = "/api/desktop/busy"
+# Header, die die Oberfläche lesen darf (Dateiname, Export- und Playlist-Ergebnisse)
+EXPOSED_HEADERS = ("Content-Disposition", "X-Export-Failed", "X-Playlist-Notes", "X-Playlist-Items", "X-Report",
+                   "X-Font-Replacements")
 
 log = logging.getLogger("songbridge")
 
@@ -53,7 +54,7 @@ def _cors(resp: Response) -> Response:
         resp.headers["Access-Control-Allow-Origin"] = APP_ORIGIN
         resp.headers["Access-Control-Allow-Headers"] = f"Content-Type, {TOKEN_HEADER}"
         resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
-        resp.headers["Access-Control-Expose-Headers"] = "Content-Disposition"
+        resp.headers["Access-Control-Expose-Headers"] = ", ".join(EXPOSED_HEADERS)
         resp.headers["Vary"] = "Origin"
     return resp
 
@@ -73,16 +74,12 @@ def protect(app: Flask, token: str) -> None:
     def _check_token():
         if request.method == "OPTIONS" and request.headers.get("Origin") == APP_ORIGIN:
             return _cors(Response(status=204))
-        if same(request.headers.get(TOKEN_HEADER)) or same(request.cookies.get(TOKEN_COOKIE)):
+        if same(request.headers.get(TOKEN_HEADER)):
             if request.path != BUSY_PATH:
                 with lock:
                     active["n"] += 1
                 g.counted = True
             return None
-        if request.path == "/" and same(request.args.get("token")):
-            resp = redirect("/")
-            resp.set_cookie(TOKEN_COOKIE, token, httponly=True, samesite="Strict")
-            return resp
         return Response("Forbidden", status=403)
 
     @app.teardown_request
@@ -109,14 +106,13 @@ def _watch_stdin() -> None:
     os._exit(0)
 
 
-def run(app: Flask, port: int, token: str, watch_stdin: bool) -> None:
-    os.environ[updater.ENV_DISABLE] = "1"
+def run(app: Flask, port: int, token: str, watch_stdin: bool, version: str = "dev") -> None:
     setup_logging()
     protect(app, token)
     server = make_server("127.0.0.1", port, app, threaded=True)
-    log.info("SongBridge-Dienst %s auf Port %s, Daten: %s", updater.VERSION, server.port, paths.DATA_DIR)
+    log.info("SongBridge-Dienst %s auf Port %s, Daten: %s", version, server.port, paths.DATA_DIR)
     if watch_stdin:
         threading.Thread(target=_watch_stdin, daemon=True).start()
-    sys.stdout.write(READY_PREFIX + json.dumps({"port": server.port, "version": updater.VERSION}) + "\n")
+    sys.stdout.write(READY_PREFIX + json.dumps({"port": server.port, "version": version}) + "\n")
     sys.stdout.flush()
     server.serve_forever()

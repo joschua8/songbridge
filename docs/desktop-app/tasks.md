@@ -31,26 +31,26 @@ Ziel: Die heutige Oberfläche läuft im Electron-Fenster, mit Installer, App-Sym
 
 Ziel: React-Oberfläche mit allen heutigen Funktionen. Danach werden `songbridge/web/index.html` und `updater.py` gelöscht.
 
-- [ ] T2.1 Design System nach `app/src/design-system/` übernehmen (Tokens, CSS, Komponenten als TS-Quellcode statt `window.SongBridge`, Fonts lokal). `docs/design/` und `docs/UX-Konzept.md` entfernen
-- [ ] T2.2 Fehlende Bausteine in `app/src/ui/`: Select, Switch, Checkbox, Dialog, Toast, Progress, Diff-Ansicht, Dateiablage (Drag & Drop). Mit Vitest- und Testing-Library-Tests
-- [ ] T2.3 Typisierter API-Client für alle Endpunkte (`app/src/renderer/api/`) + TanStack Query
-- [ ] T2.4 Rahmen: Sidebar, ConnectionBar, Darstellung System/Dunkel/Hell, Toast-Bereich, Tastatur und Fokus
-- [ ] T2.5 Ansicht **Ablaufplan** (Termine, Ablauf, Zuordnung der Lieder, Makros, Medien, Playlist erstellen)
-- [ ] T2.6 Ansicht **Bibliothek** (Suche, Detail, bearbeiten, wiederherstellen, löschen)
-- [ ] T2.7 Ansicht **Neues Lied** (Datei hochladen inkl. Konfliktfrage, Freitext mit Live-Vorschau)
-- [ ] T2.8 Ansicht **Formatierung & Export** (alle Formatoptionen, Textbox mit der Maus positionieren, Vorschau, Hotkeys, Export)
-- [ ] T2.9 Ansicht **Synchronisieren** (Lieder holen, Abgleich mit ProPresenter, Duplikate mit Diff)
-- [ ] T2.10 Ansicht **Werkzeuge** (Folien, PowerPoint für ProPresenter, YouTube, Schriften)
-- [ ] T2.11 Ansicht **Einstellungen** (ChurchTools, Ordner, Darstellung, Makros, Schriften, Updates)
-- [ ] T2.12 Abgleich Funktion für Funktion gegen die README-Tabelle, danach alte Oberfläche und `updater.py` löschen
+- [x] T2.1 Design System nach `app/src/design-system/` übernehmen (Tokens, CSS, Komponenten als TS-Quellcode statt `window.SongBridge`, Fonts lokal). `docs/design/` und `docs/UX-Konzept.md` entfernen
+- [x] T2.2 Fehlende Bausteine in `app/src/ui/`: Select, Switch, Checkbox, Dialog, Toast, Progress, Diff-Ansicht, Dateiablage (Drag & Drop). Mit Vitest- und Testing-Library-Tests
+- [x] T2.3 Typisierter API-Client für alle Endpunkte (`app/src/renderer/api/`) + TanStack Query
+- [x] T2.4 Rahmen: Sidebar, ConnectionBar, Darstellung System/Dunkel/Hell, Toast-Bereich, Tastatur und Fokus
+- [x] T2.5 Ansicht **Ablaufplan** (Termine, Ablauf, Zuordnung der Lieder, Makros, Medien, Playlist erstellen)
+- [x] T2.6 Ansicht **Bibliothek** (Suche, Detail, bearbeiten, wiederherstellen, löschen)
+- [x] T2.7 Ansicht **Neues Lied** (Datei hochladen inkl. Konfliktfrage, Freitext mit Live-Vorschau)
+- [x] T2.8 Ansicht **Formatierung & Export** (alle Formatoptionen, Textbox mit der Maus positionieren, Vorschau, Hotkeys, Export)
+- [x] T2.9 Ansicht **Synchronisieren** (Lieder holen, Abgleich mit ProPresenter, Duplikate mit Diff)
+- [x] T2.10 Ansicht **Werkzeuge** (Folien, PowerPoint für ProPresenter, YouTube, Schriften)
+- [x] T2.11 Ansicht **Einstellungen** (ChurchTools, Ordner, Darstellung, Makros, Schriften, Updates)
+- [x] T2.12 Abgleich Funktion für Funktion gegen die README-Tabelle, danach alte Oberfläche und `updater.py` löschen
 
 ## Stufe 3 – Englisch
 
-- [ ] T3.1 i18next einrichten. Alle Texte aus Stufe 2 nach `de.json`, Sprache in `/api/settings`, Erkennung beim ersten Start
-- [ ] T3.2 Backend: Fehlercodes statt fester Texte (`songbridge/i18n.py`, `{code, params, message}`), Dateitexte (Playlist-Notiz u. ä.) je nach Sprache
-- [ ] T3.3 `en.json` schreiben, mit festen Begriffen (siehe Design)
-- [ ] T3.4 Menü und Update-Hinweise im Main-Prozess übersetzen, Umschalten ohne Neustart
-- [ ] T3.5 Schlüssel-Tests (Frontend und Backend) in der CI
+- [x] T3.1 i18next einrichten. Alle Texte aus Stufe 2 nach `de.json`, Sprache in `/api/settings`, Erkennung beim ersten Start
+- [x] T3.2 Backend: Fehlercodes statt fester Texte (`songbridge/i18n.py`, `{code, params, message}`), Dateitexte (Playlist-Notiz u. ä.) je nach Sprache
+- [x] T3.3 `en.json` schreiben, mit festen Begriffen (siehe Design)
+- [x] T3.4 Menü und Update-Hinweise im Main-Prozess übersetzen, Umschalten ohne Neustart
+- [x] T3.5 Schlüssel-Tests (Frontend und Backend) in der CI
 
 ## Abschluss
 
