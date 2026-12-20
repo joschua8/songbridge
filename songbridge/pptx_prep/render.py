@@ -341,7 +341,7 @@ class Renderer:
             ln_fill = Fill("solid", color=(0, 0, 0, 1))
         if ln_fill is not None and ln_fill.kind == "solid":
             lw = max(1, round((ln_w if ln_w > 0 else 9525) * self.scale))
-            self.draw_outline(layer, prst, sppr, ln_fill.color, lw, name == "cxnSp")
+            self.draw_outline(layer, prst, sppr, ln_fill.color, lw, name == "cxnSp", mask)
         elif ln_fill is not None and ln_fill.kind not in ("none",):
             self.warn("Umriss mit Verlauf/Bild wird nicht unterstützt")
 
@@ -401,6 +401,33 @@ class Renderer:
         elif prst == "parallelogram":
             o = min(W, H) * adj("adj", 25000) / 100000
             d.polygon([(o, 0), (W, 0), (W - o, H), (0, H)], fill=255)
+        elif prst in ("star4", "star5", "star6", "star8", "star10", "star12"):
+            n = int(prst[4:])
+            inner = {4: 0.38, 5: 0.38, 6: 0.5, 8: 0.6, 10: 0.7, 12: 0.75}[n]
+            pts = []
+            for k in range(2 * n):
+                ang = -math.pi / 2 + k * math.pi / n
+                rad = 1 if k % 2 == 0 else inner
+                pts.append((W / 2 + W / 2 * rad * math.cos(ang), H / 2 + H / 2 * rad * math.sin(ang)))
+            d.polygon(pts, fill=255)
+        elif prst in ("hexagon", "octagon", "pentagon"):
+            n = {"hexagon": 6, "octagon": 8, "pentagon": 5}[prst]
+            off = -math.pi / 2 if prst == "pentagon" else (0 if prst == "hexagon" else math.pi / 8)
+            d.polygon([(W / 2 + W / 2 * math.cos(off + k * 2 * math.pi / n),
+                        H / 2 + H / 2 * math.sin(off + k * 2 * math.pi / n)) for k in range(n)], fill=255)
+        elif prst in ("rightArrow", "leftArrow"):
+            head = min(W, H * 1.0) * adj("adj2", 50000) / 100000
+            t0, t1 = H * (0.5 - adj("adj1", 50000) / 200000), H * (0.5 + adj("adj1", 50000) / 200000)
+            pts = [(0, t0), (W - head, t0), (W - head, 0), (W, H / 2), (W - head, H), (W - head, t1), (0, t1)]
+            if prst == "leftArrow":
+                pts = [(W - x, y) for x, y in pts]
+            d.polygon(pts, fill=255)
+        elif prst in ("homePlate", "chevron"):
+            o = min(W, H) * adj("adj", 50000) / 100000
+            pts = [(0, 0), (W - o, 0), (W, H / 2), (W - o, H), (0, H)]
+            if prst == "chevron":
+                pts.append((o, H / 2))
+            d.polygon(pts, fill=255)
         elif prst in ("line", "straightConnector1"):
             return Image.new("L", (w, h), 0)
         elif prst == "custom":
@@ -442,20 +469,19 @@ class Renderer:
                 polys.append(cur)
         return polys
 
-    def draw_outline(self, layer, prst, sppr, color, lw, is_line):
+    def draw_outline(self, layer, prst, sppr, color, lw, is_line, mask=None):
         w, h = layer.size
         ol = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         d = ImageDraw.Draw(ol)
         c = _rgba8(color)
         if is_line or prst in ("line", "straightConnector1"):
             d.line((0, 0, w - 1, h - 1), fill=c, width=lw)
-        elif prst == "ellipse":
-            d.ellipse((0, 0, w - 1, h - 1), outline=c, width=lw)
-        elif prst == "roundRect":
-            d.rounded_rectangle((0, 0, w - 1, h - 1), radius=min(w, h) * 0.16667, outline=c, width=lw)
-        elif prst == "custom":
-            for poly in self.custom_paths(sppr, w, h):
-                d.line(poly + poly[:1], fill=c, width=lw, joint="curve")
+        elif mask is not None:
+            # Umriss = Form minus nach innen geschrumpfte Form (passt zu jeder Geometrie)
+            size = max(3, (lw // 2) * 2 + 1)
+            edge = ImageChops.subtract(mask, mask.filter(ImageFilter.MinFilter(size)))
+            ol = Image.new("RGBA", (w, h), c[:3] + (0,))
+            ol.putalpha(edge.point(lambda v: round(v * c[3] / 255)))
         else:
             d.rectangle((0, 0, w - 1, h - 1), outline=c, width=lw)
         layer.alpha_composite(ol)
@@ -582,7 +608,7 @@ def gradient_image(fill: Fill, w: int, h: int) -> Image.Image:
     if fill.path:
         # runder/rechteckiger Pfad-Verlauf: Stopp 0 in der Mitte … 100 % außen (vereinfacht)
         n = 256
-        lut = [_stop_color(stops, 1 - i / (n - 1)) for i in range(n)]
+        lut = [_stop_color(stops, i / (n - 1)) for i in range(n)]
         if fill.path == "circle":
             dist = Image.radial_gradient("L")   # 256×256, 0 in der Mitte, 255 am Rand (Radius 128)
         else:

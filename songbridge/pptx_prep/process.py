@@ -66,6 +66,8 @@ class Options:
 class SlideReport:
     number: int
     hidden: bool = False
+    bg_image: bool = False                                 # Hintergrundbild eingesetzt
+    bg_fixed: bool = False                                 # einfarbiger Hintergrund als feste Farbe geschrieben
     merged: list[str] = field(default_factory=list)       # Namen der zusammengefassten Elemente
     fills_moved: list[str] = field(default_factory=list)  # Textfelder, deren Füllung/Rahmen ins Bild wanderte
     removed_empty: int = 0
@@ -359,6 +361,9 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
                     _remove_shape_fill(el)
             _insert_background(pkg, part, sld, tree, images[n], W, H, opts)
             sld.set("showMasterSp", "0")
+            sr.bg_image = True
+        else:
+            sr.bg_fixed = _fix_plain_background(pkg, chain, sld)
 
         if removed_ids:
             sr.animation_removed = animations.remove_targets(sld, removed_ids)
@@ -445,6 +450,23 @@ def _remove_shape_fill(sp) -> None:
             ref = find(style, tag)
             if ref is not None:
                 ref.set("idx", "0")
+
+
+def _fix_plain_background(pkg: Package, chain: SlideChain, sld) -> bool:
+    """Einfarbigen Hintergrund (oft Schemafarbe über Theme/Farbzuordnung geerbt) als feste Farbe an die Folie
+    schreiben – ProPresenter kennt weder Theme noch clrMapOvr."""
+    from .render import Renderer
+    fill, _part = Renderer(pkg, chain, 16, 9).background_fill()
+    if fill.kind != "solid" or fill.color is None:
+        return False
+    csld = find(sld, "p:cSld")
+    old = find(csld, "p:bg")
+    if old is not None:
+        csld.remove(old)
+    bg = etree.fromstring(f'<p:bg xmlns:p="{NS["p"]}" xmlns:a="{NS["a"]}"><p:bgPr><a:solidFill>'
+                          f'<a:srgbClr val="{rgb_to_hex(fill.color)}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>')
+    csld.insert(0, bg)
+    return True
 
 
 def _insert_background(pkg: Package, part: str, sld, tree, image, W: int, H: int, opts: Options) -> None:
