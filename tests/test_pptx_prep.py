@@ -294,3 +294,69 @@ def test_text_gets_room_and_wrap_none_is_removed(tmp_path):
     assert int(ext[1].get("cx")) > 1000000                   # Feld so breit wie die Zeile
     assert int(ext[2].get("cx")) > 700000                    # langes Wort bricht nicht mitten durch
     assert all(ok for _n, _s, ok in rep.slides[0].shrunk)
+
+
+def test_text_on_master_stays_editable_and_out_of_background(tmp_path):
+    from copy import deepcopy
+
+    from pptx.util import Emu
+
+    from songbridge.pptx_prep import Options, prepare
+    from songbridge.pptx_prep.ooxml import Package, find, q
+    from songbridge.pptx_prep.process import _design_text_shapes
+
+    def build(prs):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        motto = s.shapes.add_textbox(Emu(9000000), Emu(500000), Emu(2500000), Emu(900000))
+        motto.text_frame.text = "Er sieht uns doch!"
+        master_tree = prs.slide_master.shapes._spTree
+        master_tree.append(deepcopy(motto._element))     # Motto liegt auf dem Master, nicht auf der Folie
+        s.shapes._spTree.remove(motto._element)
+        s.shapes.add_textbox(Emu(500000), Emu(500000), Emu(5000000), Emu(900000)).text_frame.text = "Liedtext"
+
+    src = _deck(tmp_path, build)
+    rep = prepare(src, opts=Options(renderer="python"), log=lambda m: None)
+    out = tmp_path / "Deck_propresenter.pptx"
+    sld = _slide_xml(out, 1)
+    assert "Er sieht uns doch!" in "".join(sld.itertext())        # als Text auf der Folie
+    assert sld.get("showMasterSp") == "0"                         # nicht zusätzlich vom Master
+    pkg = Package.load(out)
+    master = "ppt/slideMasters/slideMaster1.xml"
+    assert _design_text_shapes(pkg, master)                        # Master selbst bleibt unverändert
+    assert rep.slides[0].number == 1
+
+
+def test_service_plan_prepares_pptx_instead_of_images(tmp_path):
+    pytest.importorskip("flask")
+    from pptx.util import Emu
+
+    from songbridge import app as app_mod
+
+    def build(prs):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        s.shapes.add_textbox(Emu(500000), Emu(500000), Emu(5000000), Emu(900000)).text_frame.text = "Hallo"
+
+    src = _deck(tmp_path, build)
+    log: list = []
+    out = app_mod._prepare_pptx(src, log)
+    assert out.name == "Deck_propresenter.pptx" and out.exists()
+
+
+def test_report_is_short_and_groups_slides():
+    from pathlib import Path
+
+    from songbridge.pptx_prep.process import Report, SlideReport
+    from songbridge.pptx_prep.report import _slides
+
+    r = Report(Path("a.pptx"), Path("a_propresenter.pptx"))
+    for n in range(1, 6):
+        sr = SlideReport(n)
+        sr.shrunk.append(("Text", 0.98, True))                     # kleine Anpassung: nicht unter „prüfen“
+        if n in (2, 3, 4):
+            sr.warnings.append("„Bild“ lag über dem Text „Text“ und ist jetzt im Hintergrund (der Text verdeckt es nun).")
+        r.slides.append(sr)
+    text = r.text()
+    assert _slides([2, 3, 4, 7]) == "Folien 2–4, 7"
+    assert "Folien 2–4: eine Grafik lag über dem Text" in text
+    assert "98 %" not in text
+    assert len(text.splitlines()) < 15

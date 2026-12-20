@@ -180,6 +180,49 @@ def _overlap(a, b) -> bool:
     return a is not None and b is not None and a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
+def _shown_design_parts(pkg: Package, chain: SlideChain) -> list[str]:
+    """Layout/Master, deren eigene Formen auf der Folie zu sehen sind (Master zuunterst)."""
+    if pkg.xml(chain.slide).get("showMasterSp") in ("0", "false") or not chain.layout:
+        return []
+    parts = [chain.layout]
+    if chain.master and pkg.xml(chain.layout).get("showMasterSp") not in ("0", "false"):
+        parts.insert(0, chain.master)
+    return parts
+
+
+def _design_text_shapes(pkg: Package, part: str) -> list:
+    """Textfelder (keine Platzhalter) direkt auf Layout/Master, z. B. ein Motto oben rechts."""
+    tree = find(pkg.xml(part), "p:cSld/p:spTree")
+    return [el for el in (tree if tree is not None else []) if classify(el) == TEXT and ph_of(el) is None]
+
+
+def _adopt_design_text(pkg: Package, chain: SlideChain) -> list[str]:
+    """Text vom Layout/Master als bearbeitbares Textfeld auf die Folie holen (sonst landet er im Hintergrundbild).
+    -> Namen der übernommenen Felder."""
+    from copy import deepcopy
+    sld = pkg.xml(chain.slide)
+    tree = find(sld, "p:cSld/p:spTree")
+    ids = [int(x.get("id")) for x in tree.iter(q("p:cNvPr")) if (x.get("id") or "").isdigit()]
+    next_id = max(ids + [1]) + 1
+    first = next((i for i, el in enumerate(tree) if local(el) not in ("nvGrpSpPr", "grpSpPr")), len(tree))
+    names = []
+    for part in _shown_design_parts(pkg, chain):
+        for el in _design_text_shapes(pkg, part):
+            cp = deepcopy(el)
+            nv = cp.find(".//p:cNvPr", NS)
+            nv.set("id", str(next_id))
+            next_id += 1
+            for ext in nv.findall(q("a:extLst")):
+                nv.remove(ext)
+            nvpr = cp.find("p:nvSpPr/p:nvPr", NS)
+            if nvpr is not None:
+                nvpr.attrib.pop("userDrawn", None)
+            tree.insert(first, cp)
+            first += 1
+            names.append(nv.get("name", ""))
+    return names
+
+
 def _master_has_graphics(pkg: Package, chain: SlideChain) -> bool:
     sld = pkg.xml(chain.slide)
     if sld.get("showMasterSp") in ("0", "false"):
@@ -190,7 +233,11 @@ def _master_has_graphics(pkg: Package, chain: SlideChain) -> bool:
     for part in parts:
         tree = find(pkg.xml(part), "p:cSld/p:spTree")
         for el in (tree if tree is not None else []):
-            if classify(el) in (GRAPHIC, TEXT, KEEP) and ph_of(el) is None and local(el) != "nvGrpSpPr":
+            k = classify(el)
+            if ph_of(el) is not None or local(el) == "nvGrpSpPr":
+                continue
+            # Text von Layout/Master wird auf die Folie übernommen; nur seine Füllung zählt als Grafik
+            if k in (GRAPHIC, KEEP) or (k == TEXT and _has_visible_fill(el)):
                 return True
     return False
 
@@ -312,6 +359,7 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
         chain = SlideChain.of(pkg, part, n)
         sld = pkg.xml(part)
         sr = SlideReport(n, hidden=sld.get("show") in ("0", "false"))
+        adopted = _adopt_design_text(pkg, chain)
         o = origin.get(part, "")
         sr.origin = "" if o == f"Original {n}" else o
         report.slides.append(sr)
@@ -327,6 +375,8 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
         filled_text = [el for el, k in items if k == TEXT and _has_visible_fill(el)]
         merge = bool(graphics or filled_text or _master_has_graphics(pkg, chain)
                      or not _background_is_plain(pkg, chain))
+        if adopted and not merge:
+            sld.set("showMasterSp", "0")     # Layout/Master-Text steht jetzt auf der Folie, nicht doppelt zeigen
         plans.append((n, part, chain, items, merge))
 
     # ---------------------------------------------- Hintergrund rendern (aus einer Nur-Hintergrund-Kopie)
@@ -334,6 +384,10 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
     images: dict = {}
     if merge_numbers:
         bg_pkg = pkg.copy()
+        for dpart in {p for _n, sp, ch, *_r in plans for p in ch.parts()[1:]}:
+            if dpart.startswith(("ppt/slideLayouts/", "ppt/slideMasters/")):
+                for el in _design_text_shapes(bg_pkg, dpart):
+                    _strip_text(el)          # steht als bearbeitbarer Text auf der Folie
         for n, part, chain, items, merge in plans:
             sld = bg_pkg.xml(part)
             sld.attrib.pop("show", None)              # ausgeblendete Folien trotzdem rendern
