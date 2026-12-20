@@ -14,24 +14,16 @@ ProPresenter presentations and turns a service plan into a ready-to-use ProPrese
 
 ## Features
 
-| Area | What it does |
-|---|---|
-| **Service plan → playlist** | Pick an event in ChurchTools → review its service plan (agenda) → download a `.proPlaylist`. Headings (red) become playlist headers – normal agenda items can be added with a toggle –, songs link to the presentations that already exist in your ProPresenter library. |
-| **Automatic items** | The Lord's Prayer presentation is added under "Vaterunser" (found by its CCLI number), and a random image from your "silence" folder is added under every item containing "Stille". |
-| **Event files** | PowerPoint, Keynote, images, videos and audio attached to the event in ChurchTools are downloaded and placed at the very top of the playlist. Presentations are converted into slide images. PDFs can be converted on demand (one slide per page, tick them in the plan or enable it in the settings). Word files etc. are not downloaded but listed in a note at the end. |
-| **Song matching** | ChurchTools song name ↔ presentation: exact, ignoring punctuation/CCLI numbers, bilingual titles, similar names ("please check"). Every match can be changed in the UI. |
-| **Song import** | Downloads all SongBeamer files (`.sng`) from ChurchTools into a local song database; every later import only fetches new and changed songs. |
-| **Song upload** | Add songs without a `.sng` via drag & drop as a CCLI SongSelect file (`.usr`/`.txt`) or `.sng`. If a song with the same title exists, you can replace it (with backup), keep both or skip it. |
-| **Free text** | Paste lyrics; sections (verse, chorus, bridge …) are detected automatically, with live preview and formatting hints; bilingual lyrics (original/translation alternating) are recognised for German/English. `--` on its own line starts a new slide within a section. |
-| **Editing** | Edit any song (including ChurchTools songs) as free text; the import never overwrites edited songs and the original can be restored. |
-| **Export to ProPresenter** | `.sng` → `.pro` with configurable formatting (font, size, colours, slide breaks by line count (preferring sentence ends) or by paragraph with automatic font scaling, text box positioned with the mouse), slide preview and hot keys per song part (verse 1 = A, chorus = C, bridge = B …). |
-| **Library sync** | Compares the song database with your ProPresenter song library: what is missing, what has different lyrics – and updates it on request (with backup). |
-| **Macros** | Rules like "agenda item contains *Begrüßung* → macro *Licht Einlass*" add ProPresenter macros to the playlist automatically – as an action on the header or as an own slide before/after; each can be unticked before exporting. |
-| **Duplicates** | Finds presentations that exist more than once in ProPresenter (same name incl. "Song (2)"/"Song - Kopie", or same lyrics), shows a Git-style side-by-side diff against the suggested keeper (exact text, slide split, arrangement, formatting) and deletes the selected copies from the library (safety copy in a backup folder; "select identical"/"select all" included). |
-| **Text formatting** | Font, size, colour, bold/italic/uppercase, outline (stroke), shadow (colour, blur, distance, opacity), letter and line spacing – with live preview. |
-| **Fonts** | Detects which fonts are installed on the PC, finds fonts used in presentations that are missing (library `.pro`, `.pro`/PowerPoint files attached to events) and replaces them with the closest installed font – automatically when building a playlist, or on demand for the whole library (originals are backed up first). Custom replacements can be set. |
-| **Tools ("Werkzeuge")** | Standalone helpers: convert PDF/PowerPoint/Keynote into slide images (ZIP) or a ProPresenter presentation, and download videos/audio via yt-dlp (only own or licensed content – you are responsible for YouTube's terms and copyright). |
-| **Self-updating** | The app downloads new versions from GitHub Releases in the background and asks to restart. |
+- **Service plan → playlist:** turn a ChurchTools service plan into a ready-to-use `.proPlaylist` with one click.
+- **Event files:** PowerPoint, Keynote, PDFs, images, videos and audio attached to the event land at the top of the playlist.
+- **PowerPoint for ProPresenter:** prepares `.pptx` files so ProPresenter imports them cleanly, with text staying editable
+  (one background image per slide, missing fonts replaced, text boxes fitted, click animations split into slides).
+- **Song import and matching:** downloads all SongBeamer songs from ChurchTools and matches them to your ProPresenter library.
+- **Add and edit songs:** upload SongSelect/`.sng` files or paste lyrics; sections are detected automatically.
+- **Export to ProPresenter:** `.sng` → `.pro` with your own formatting, slide preview and hot keys.
+- **Library care:** sync lyrics with ProPresenter, find duplicates and replace missing fonts (with backups).
+- **Macros:** add ProPresenter macros to the playlist automatically based on agenda items.
+- **Self-updating:** new versions are downloaded in the background.
 
 ## Installation
 
