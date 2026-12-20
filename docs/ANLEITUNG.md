@@ -213,8 +213,17 @@ Kopie (das Original bleibt unverändert):
   Design-Schriften wie „+mj-lt“, Schemafarben), wird fest an die Folie geschrieben. „Text bei Überlauf verkleinern“
   wird in echte Schriftgrößen/Zeilenabstände umgerechnet.
 * **Schriften:** fehlende Schriften werden ersetzt (bevorzugt metrisch gleiche: Calibri → Carlito,
-  Cambria → Caladea, Arial → Arimo/Liberation Sans). Der Text wird mit der Ersatzschrift ausgemessen und bei Bedarf
-  schrittweise verkleinert (höchstens bis 70 %, sonst Warnung im Bericht).
+  Cambria → Caladea, Arial → Arimo/Liberation Sans).
+* **Text passt sicher ins Feld:** jeder Text wird ausgemessen und darf höchstens 85 % der Feldhöhe und 95 % der
+  Breite brauchen (Reserve, weil ProPresenter etwas anders setzt). Sonst wird zuerst das Feld vergrößert (innerhalb
+  der Folie), „kein Umbruch“ wird zu einem passend breiten Feld mit Umbruch, zu lange Wörter bekommen ein breiteres
+  Feld, Tabellenzeilen werden so hoch wie ihr Inhalt. Erst wenn das nicht reicht, wird die Schrift schrittweise
+  verkleinert (höchstens bis 50 %, sonst Warnung im Bericht).
+* **Animationen:** Folien mit Klick-Animationen (Erscheinen/Verschwinden) werden in **eine Folie je Klick**
+  aufgeteilt; jede zeigt genau das, was nach diesem Klick zu sehen ist (inkl. eigenem Hintergrundbild). Absatzweise
+  eingeblendeter Text bleibt an seinem Platz, die noch nicht erschienenen Absätze sind unsichtbar. Hervorhebungen
+  und Animationspfade lassen sich als Standbild nicht darstellen und entfallen (steht im Bericht). Abschalten:
+  `"split_animations": false` in den Einstellungen.
 * **Bericht:** ersetzte Schriften, zusammengefasste Folien, Animationen und Warnungen (z. B. wenn ein Bild *über*
   einem Text lag und jetzt dahinter liegt).
 
