@@ -35,8 +35,11 @@ class Options:
     renderer: str = "auto"                 # auto | powerpoint | libreoffice | python
     font_dirs: list[str] | None = None     # None = Schriftordner dieses PCs
     font_map: dict = field(default_factory=dict)   # fehlende Schrift -> Ersatz oder [Kandidaten …]
-    min_font_scale: float = 0.7            # Untergrenze beim Verkleinern (Anteil der Originalgröße)
+    min_font_scale: float = 0.5            # Untergrenze beim Verkleinern (Anteil der Originalgröße)
+    fit_height_safety: float = 0.85        # Text darf höchstens 85 % der Feldhöhe brauchen (Reserve für ProPresenter)
+    fit_width_safety: float = 0.95         # … und 95 % der Breite
     fit_tolerance: float = 0.03
+    split_animations: bool = True          # Klick-Animationen -> eine Folie je Schritt
     height_px: int = 1080                  # Bildhöhe; Breite nach Seitenverhältnis (16:9 -> 1920)
     image_format: str = "jpeg"             # jpeg | png
     jpeg_quality: int = 90
@@ -65,6 +68,7 @@ class Options:
 @dataclass
 class SlideReport:
     number: int
+    origin: str = ""        # „Original 7, Schritt 2/4“ (nur wenn abweichend von der Nummer)
     hidden: bool = False
     bg_image: bool = False                                 # Hintergrundbild eingesetzt
     bg_fixed: bool = False                                 # einfarbiger Hintergrund als feste Farbe geschrieben
@@ -73,10 +77,15 @@ class SlideReport:
     removed_empty: int = 0
     kept_other: list[str] = field(default_factory=list)   # Tabellen, Gruppen mit Text …
     shrunk: list[tuple[str, float, bool]] = field(default_factory=list)   # (Feld, Faktor, passt?)
+    resized: list[str] = field(default_factory=list)                     # Felder vergrößert/verbreitert
     autofit: list[tuple[str, float, float]] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     animation: str = ""
     animation_removed: int = 0
+
+    @property
+    def label(self) -> str:
+        return f"{self.number}" + (f" ({self.origin})" if self.origin else "")
 
 
 @dataclass
@@ -89,6 +98,7 @@ class Report:
     slides: list[SlideReport] = field(default_factory=list)
     general: list[str] = field(default_factory=list)
     unrendered: dict = field(default_factory=dict)   # Folie -> IDs, die der Python-Renderer nicht zeichnen konnte
+    splits: list = field(default_factory=list)       # (Original, erste neue Nummer, Schritte, ignoriert, Beschreibung)
 
     def text(self) -> str:
         from .report import format_report
@@ -275,14 +285,41 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
     report.fonts = count_fonts(pkg, resolver)
     log(f"{len(report.fonts)} Schriften gefunden, {sum(1 for f in report.fonts if not f['installed'])} fehlen")
 
+    # Animationen vorher beschreiben (Originalnummern), dann ggf. in Einzelfolien aufteilen
+    described = {part: animations.describe(pkg.xml(part)) for part in pkg.slides()}
+    origin: dict[str, str] = {}
+    split_first: dict = {}
+    split_parts: set[str] = set()
+    if opts.split_animations:
+        splits = animations.split_slides(pkg)
+        split_parts = {p for info in splits for p in info.parts}
+        split_first = {info.parts[0]: info for info in splits}
+        for info in splits:
+            for i, p in enumerate(info.parts, 1):
+                origin[p] = f"Original {info.original}, Schritt {i}/{len(info.parts)}"
+        if splits:
+            log(f"{len(splits)} animierte Folie(n) in Einzelschritte aufgeteilt")
+        orig_no = 0
+        for p in pkg.slides():
+            if p in described:
+                orig_no += 1
+                if p not in split_parts:
+                    origin[p] = f"Original {orig_no}"
+
     slides = pkg.slides()
     plans = []
     for n, part in enumerate(slides, 1):
         chain = SlideChain.of(pkg, part, n)
         sld = pkg.xml(part)
         sr = SlideReport(n, hidden=sld.get("show") in ("0", "false"))
+        o = origin.get(part, "")
+        sr.origin = "" if o == f"Original {n}" else o
         report.slides.append(sr)
-        sr.animation = animations.describe(sld)
+        if part in split_first:
+            info = split_first[part]
+            report.splits.append((info.original, n, len(info.parts), info.ignored, described.get(part, "")))
+        elif part not in split_parts:
+            sr.animation = described.get(part, "")
         tree = find(sld, "p:cSld/p:spTree")
         items = [(el, classify(el)) for el in tree]
         items = [(el, k) for el, k in items if k]
@@ -377,21 +414,34 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
             text_paras.append((sr, el, paras))
 
     # ---------------------------------------------- Schriften ersetzen und einpassen
-    changed = replace_fonts(pkg, resolver)
+    replace_fonts(pkg, resolver)
     for sr, el, paras in text_paras:
-        if paras:
-            if not any(run.rpr is not None and any(c in changed for c in run.rpr) for p in paras for run in p.runs):
-                continue
-            for p in paras:
-                for run in p.runs:
-                    lat = find(run.rpr, "a:latin") if run.rpr is not None else None
-                    if lat is not None:
-                        run.typeface = lat.get("typeface", run.typeface)
-            scale, res = fit.shrink_to_fit(el, paras, opts.min_font_scale, tolerance=opts.fit_tolerance,
-                                              slide_size=(cx, cy))
-            if scale < 0.9999 or not res.fits:
-                sr.shrunk.append((_name(el), scale, res.fits))
+        if not paras:
+            continue
+        for p in paras:
+            for run in p.runs:
+                lat = find(run.rpr, "a:latin") if run.rpr is not None else None
+                if lat is not None:
+                    run.typeface = lat.get("typeface", run.typeface)
+        res = fit.ensure_fits(el, paras, (cx, cy), opts.min_font_scale, opts.fit_height_safety,
+                              opts.fit_width_safety)
+        if res.scale < 0.9999 or not res.fits:
+            sr.shrunk.append((_name(el), res.scale, res.fits))
+        if res.grown or res.widened:
+            sr.resized.append(_name(el))
+    for sr, part in zip(report.slides, [p[1] for p in plans]):
+        for frame in pkg.xml(part).iter(q("p:graphicFrame")):
+            if frame.find(".//a:tbl", NS) is not None:
+                scale, grown = fit.fit_table(frame, (cx, cy), theme_fonts(pkg, SlideChain.of(pkg, part)),
+                                             opts.fit_height_safety, opts.fit_width_safety, opts.min_font_scale)
+                if scale < 0.9999:
+                    sr.shrunk.append((_name(frame), scale, True))
+                if grown:
+                    sr.resized.append(_name(frame))
 
+    hidden = sum(animations.finish_hidden(pkg.xml(p)) for p in slides)
+    if hidden:
+        log(f"{hidden} Absatz/Absätze in frühen Animationsschritten ausgeblendet")
     pkg.save(dst)
     log(f"Gespeichert: {dst}")
     return report
