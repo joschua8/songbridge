@@ -190,9 +190,46 @@ Unter **Werkzeuge → Medien & Schriften** gibt es Helfer, die du jederzeit selb
 |---|---|
 | **PDF / PowerPoint → Bilder** | Datei hineinziehen → als ZIP mit Bildern oder direkt als ProPresenter-Präsentation (`.pro`). PowerPoint/Keynote brauchen LibreOffice. |
 | **Video von YouTube laden** | Adresse einfügen → Video oder nur Ton wird in den Ordner `Downloads` im SongBridge-Datenordner geladen. Nur Videos verwenden, für die ihr die Rechte habt. Ohne ffmpeg höchstens 720p. |
+| **PowerPoint für ProPresenter vorbereiten** | `.pptx` hineinziehen → `<Name>_propresenter.pptx` + Bericht. Siehe unten. |
 | **Schriften prüfen & ersetzen** | Zeigt, welche Schriften die ProPresenter-Bibliothek benutzt und welche auf diesem Computer fehlen – mit vorgeschlagener, möglichst ähnlicher Ersatzschrift (änderbar). „Fehlende in der Bibliothek ersetzen“ schreibt die Lieder um (vorher Sicherung unter `backup/schriften`). Einzelne `.pro`/`.pptx` lassen sich ebenfalls reparieren. |
 
 **Automatisch beim Playlist-Export** (Schalter in der Schriften-Karte, Standard: an): fehlende Schriften werden in
 mitgepackten Liedern, in `.pro`-Dateien am ChurchTools-Termin und in PowerPoint-Dateien vor dem Umwandeln ersetzt.
 Was ersetzt wurde, steht nach dem Download unter „Hinweise“. Unter macOS werden Lieder nicht mitgepackt – dort
 einmal „Fehlende in der Bibliothek ersetzen“ ausführen.
+
+## PowerPoint für ProPresenter vorbereiten
+
+Importiert ProPresenter eine `.pptx` „als Präsentation“, sehen viele Folien kaputt aus (falsche Zuschnitte, blaue
+Flächen, kaputte Verläufe, falsche Schriften). „Als Bilder“ ist keine Lösung, weil der Text dann nicht mehr
+bearbeitbar ist. Unter **Werkzeuge → PowerPoint für ProPresenter vorbereiten** entsteht deshalb eine korrigierte
+Kopie (das Original bleibt unverändert):
+
+* **Hintergrund:** Alles, was kein Text ist (Bilder, Formen, Verläufe, Logos, Folienhintergrund aus Folie/Layout/
+  Master), wird je Folie zu **einem** Bild (1920×1080 bei 16:9) und als unterstes Element eingesetzt.
+  Füllungen/Rahmen von Textfeldern wandern mit ins Bild. Folien, die nur Text auf einfarbigem Grund haben,
+  bleiben unverändert.
+* **Text:** bleibt bearbeitbar, an gleicher Stelle. Was PowerPoint sonst vom Layout erbt (Position, Größe,
+  Design-Schriften wie „+mj-lt“, Schemafarben), wird fest an die Folie geschrieben. „Text bei Überlauf verkleinern“
+  wird in echte Schriftgrößen/Zeilenabstände umgerechnet.
+* **Schriften:** fehlende Schriften werden ersetzt (bevorzugt metrisch gleiche: Calibri → Carlito,
+  Cambria → Caladea, Arial → Arimo/Liberation Sans). Der Text wird mit der Ersatzschrift ausgemessen und bei Bedarf
+  schrittweise verkleinert (höchstens bis 70 %, sonst Warnung im Bericht).
+* **Bericht:** ersetzte Schriften, zusammengefasste Folien, Animationen und Warnungen (z. B. wenn ein Bild *über*
+  einem Text lag und jetzt dahinter liegt).
+
+**Gerendert** wird unter Windows mit PowerPoint (am originalgetreuesten, PowerPoint muss installiert sein), sonst
+mit einem eingebauten Python-Renderer. Was der nicht kann (z. B. reine SVG-Grafiken), bleibt als eigenes Element
+erhalten und steht im Bericht.
+
+Für Fortgeschrittene geht das auch auf der Kommandozeile (im Quellcode-Ordner):
+
+```
+python -m songbridge.pptx_prep Willkommensfolien.pptx            # -> Willkommensfolien_propresenter.pptx
+python -m songbridge.pptx_prep Datei.pptx --renderer python       # powerpoint | libreoffice | python | auto
+python -m songbridge.pptx_prep Datei.pptx --font-dir ~/ProPresenter-Schriften   # Schriftordner des ProPresenter-PCs
+```
+
+Einstellungen (optional) in `pptx_propresenter.json` im SongBridge-Datenordner, Beispiel:
+[`docs/pptx_propresenter.example.json`](pptx_propresenter.example.json). Eigene Schriftzuordnungen aus der
+Schriften-Karte gelten hier ebenfalls.

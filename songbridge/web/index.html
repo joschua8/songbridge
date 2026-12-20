@@ -895,6 +895,19 @@ Refrain</pre>
         <div class="tool-result" id="yt-res"></div>
       </div>
 
+      <!-- PowerPoint für ProPresenter -->
+      <div class="card tool-card wide" id="tc-pp">
+        <div class="tc-head"><h3>PowerPoint für ProPresenter vorbereiten</h3>
+          <p>Macht aus einer .pptx eine korrigierte Kopie, die ProPresenter „als Präsentation“ sauber importiert:
+            Bilder, Formen und Verläufe jeder Folie werden zu einem Hintergrundbild, der Text bleibt bearbeitbar,
+            fehlende Schriften werden ersetzt und eingepasst.</p></div>
+        <label class="dropzone small" id="pp-drop">
+          <input type="file" id="pp-file" accept=".pptx" hidden>
+          <span><b>.pptx hierher ziehen</b> oder klicken – Ergebnis: <i>Name</i>_propresenter.pptx</span>
+        </label>
+        <div class="tool-result" id="pp-res"></div>
+      </div>
+
       <!-- Schriften -->
       <div class="card tool-card wide" id="tc-fonts">
         <div class="tc-head"><h3>Schriften prüfen &amp; ersetzen</h3>
@@ -3238,10 +3251,26 @@ async function repairFontFile(files) {
   $("#fn-file").value = "";
 }
 
+async function preparePptx(files) {
+  const f = files[0], out = $("#pp-res");
+  out.innerHTML = spinner(`${f.name} wird vorbereitet … (kann bei vielen Folien etwas dauern)`);
+  try {
+    const fd = new FormData(); fd.append("file", f);
+    const res = await fetch("/api/pptx/propresenter", {method: "POST", body: fd});
+    if (!res.ok) throw await errorOf(res);
+    const report = decodeURIComponent(res.headers.get("X-Report") || "");
+    const name = await saveResponse(res, f.name.replace(/\.pptx$/i, "") + "_propresenter.pptx");
+    out.innerHTML = `<div class="notice ok">Fertig: <b>${esc(name)}</b> wurde heruntergeladen.</div>
+      ${report ? `<details open><summary>Bericht</summary><pre style="white-space:pre-wrap;font-size:12px">${esc(report)}</pre></details>` : ""}`;
+  } catch (err) { toolFail(out, err); }
+  $("#pp-file").value = "";
+}
+
 function initTools() {
   toolsInit = true;
   bindDrop($("#tl-drop"), $("#tl-file"), pickSlideFile);
   bindDrop($("#fn-drop"), $("#fn-file"), repairFontFile);
+  bindDrop($("#pp-drop"), $("#pp-file"), preparePptx);
   $("#tl-go").onclick = runSlides;
   $("#yt-go").onclick = runYoutube;
   $("#yt-url").onkeydown = e => { if (e.key === "Enter") runYoutube(); };

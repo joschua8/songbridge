@@ -180,3 +180,12 @@ On macOS the checkbox stays off – a reference to the library is enough there.
 If ProPresenter on Windows asks for a **replacement font**, the songs use a font that does not exist on Windows
 (e.g. Helvetica). Under **ProPresenter → Export & Formatierung** pick a font marked "(auch Windows)" (also on
 Windows), e.g. Arial, export the songs again and replace them in the ProPresenter library.
+
+## Preparing PowerPoint files for ProPresenter
+
+**Tools → PowerPoint für ProPresenter vorbereiten** turns a `.pptx` into `<name>_propresenter.pptx` that imports
+cleanly into ProPresenter "as presentation": all non-text elements of a slide are flattened into one background
+image (rendered with PowerPoint on Windows, otherwise with a built-in Python renderer), text stays editable with its
+inherited formatting written out explicitly, missing fonts are replaced (metric-compatible first) and text is shrunk
+if the replacement font no longer fits. A German report lists replaced fonts, merged slides, animations and warnings.
+Command line: `python -m songbridge.pptx_prep file.pptx [--renderer powerpoint|libreoffice|python] [--font-dir DIR]`.
