@@ -1,13 +1,17 @@
 # Builds SongBridge as a stand-alone program for Windows and macOS (Apple Silicon).
 # Result: downloadable as artifacts of each run under "Actions".
-# Every push to master is also published as a GitHub Release – that is where the program fetches
-# its updates from (updater.py). Version number: date + run number, e.g. 2026.10.09.42.
+# Only a push (or merge) to master is published as a GitHub Release – that is where the program fetches
+# its updates from (updater.py). Work happens on develop: pushes there and pull requests are built and
+# tested, the result is only available as an artifact under "Actions", never as a release.
+# Version number: date + run number, e.g. 2026.10.09.42.
 name: Build
 
 on:
   workflow_dispatch:
   push:
-    branches: ["master", "main", "claude/**"]
+    branches: ["master", "develop"]
+  pull_request:
+    branches: ["master", "develop"]
 
 permissions:
   contents: write
@@ -73,7 +77,7 @@ jobs:
           path: SongBridge-${{ matrix.name }}.zip
 
   release:
-    if: github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     needs: [version, build]
     runs-on: ubuntu-latest
     steps:
