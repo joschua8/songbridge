@@ -16,13 +16,19 @@
     "plan": "Ablaufplan",
     "songs": "Bibliothek",
     "new": "Neues Lied",
-    "export": "Export",
+    "export": "Formatierung & Export",
     "sync": "Synchronisieren",
-    "tools": "Werkzeuge",
+    "tools": "Medien & Schriften",
     "settings": "Einstellungen",
     "syncOpen_one": "{{count}} offene Aufgabe",
     "syncOpen_other": "{{count}} offene Aufgaben",
-    "version": "Version {{version}}"
+    "version": "Version {{version}}",
+    "group": {
+      "service": "Gottesdienst",
+      "songs": "Lieder",
+      "sync": "Abgleich",
+      "tools": "Werkzeuge"
+    }
   },
   "conn": {
     "label": "Verbindung",
@@ -32,7 +38,8 @@
     "library_one": "{{count}} Lied",
     "library_other": "{{count}} Lieder",
     "noLibrary": "Keine Bibliothek",
-    "toSettings": "Zu den Einstellungen"
+    "toSettings": "Zu den Einstellungen",
+    "loggedIn": "Angemeldet"
   },
   "update": {
     "title": "Update bereit",
@@ -190,7 +197,7 @@
     "ctNote": "Dieses Lied kommt aus ChurchTools. Deine Änderung bleibt beim Synchronisieren erhalten."
   },
   "export": {
-    "title": "Export",
+    "title": "Formatierung & Export",
     "lead": "Lieder auswählen, Formatierung festlegen und als ProPresenter-Dateien exportieren.",
     "filter": "Lieder filtern",
     "selected": "{{count}} von {{total}} ausgewählt",
@@ -569,7 +576,7 @@
     }
   },
   "tools": {
-    "title": "Werkzeuge",
+    "title": "Medien & Schriften",
     "lead": "Hilfen rund um ProPresenter: Folien aus Dokumenten, Videos, PowerPoint und Schriften.",
     "na": "Dieses Werkzeug ist in dieser Version nicht verfügbar.",
     "naShort": "Nicht verfügbar",
