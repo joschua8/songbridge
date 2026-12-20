@@ -116,3 +116,178 @@ def _prune(child_lst) -> None:
             break
         up.remove(par)
         node = up
+
+
+# ----------------------------------------------------------------------------- Aufteilen in Einzelfolien
+
+HIDE_ATTR = "{urn:songbridge:pptx-prep}hide"     # Markierung an a:p: Absatz in diesem Schritt noch unsichtbar
+_CT_SLIDE = "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"
+_REL_SLIDE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"
+_REL_NOTES = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide"
+
+
+@dataclass
+class _Target:
+    spid: str
+    paras: tuple[int, int] | None      # Absatzbereich (Absatz-Aufbau) oder None = ganze Form
+
+
+@dataclass
+class SplitInfo:
+    original: int                   # Foliennummer im Original
+    parts: list[str]                # Teilnamen der Schritt-Folien (erste = ursprüngliche Folie)
+    ignored: int = 0                # Hervorhebungen/Pfade, die als Einzelbild nicht darstellbar sind
+
+
+def _main_seq(timing):
+    for ctn in timing.iter(q("p:cTn")):
+        if ctn.get("nodeType") == "mainSeq":
+            return ctn
+    return None
+
+
+def _click_plan(sld):
+    """-> (Ereignisse [(Klick, Klasse, Ziel)], Anzahl Klicks) der Hauptsequenz. Klick 0 = beim Öffnen der Folie."""
+    timing = find(sld, "p:timing")
+    seq = _main_seq(timing) if timing is not None else None
+    if seq is None:
+        return [], 0
+    events, click = [], 0
+    for ctn in seq.iter(q("p:cTn")):
+        cls = ctn.get("presetClass")
+        if not cls:
+            continue
+        if ctn.get("nodeType") == "clickEffect":
+            click += 1
+        tgt = ctn.find(".//p:spTgt", NS)
+        if tgt is None:
+            continue
+        rg = tgt.find("p:txEl/p:pRg", NS)
+        paras = (int(rg.get("st", 0)), int(rg.get("end", 0))) if rg is not None else None
+        events.append((click, cls, _Target(tgt.get("spid", ""), paras)))
+    return events, click
+
+
+def _visible(events, state: int, spid: str, para: int | None) -> bool:
+    """Ist Form (bzw. Absatz) im Zustand `state` (nach so vielen Klicks) zu sehen?"""
+    shown = True
+    first_entry = None
+    for click, cls, t in events:
+        if t.spid != spid or cls not in ("entr", "exit"):
+            continue
+        if t.paras is not None and para is not None and not (t.paras[0] <= para <= t.paras[1]):
+            continue
+        if t.paras is not None and para is None:
+            continue          # Absatz-Aufbau betrifft nur einzelne Absätze, nicht die Form als Ganzes
+        if cls == "entr" and first_entry is None:
+            first_entry = click
+            shown = False
+        if click <= state:
+            shown = cls == "entr"
+    return shown
+
+
+def split_slides(pkg) -> list[SplitInfo]:
+    """Folien mit Klick-Animationen (Eingang/Ausgang) in eine Folie je Klick-Schritt aufteilen.
+    Schritt k zeigt genau das, was nach k Klicks zu sehen ist; die Animationen selbst werden entfernt."""
+    from copy import deepcopy
+    import posixpath
+    from lxml import etree
+
+    out: list[SplitInfo] = []
+    pres = pkg.xml(pkg.presentation)
+    sld_lst = find(pres, "p:sldIdLst")
+    ids = [int(s.get("id")) for s in sld_lst]
+    next_id = max(ids + [255]) + 1
+    for number, part in enumerate(pkg.slides(), 1):
+        sld = pkg.xml(part)
+        events, clicks = _click_plan(sld)
+        if clicks == 0 or not any(cls in ("entr", "exit") and click > 0 for click, cls, _t in events):
+            continue
+        ignored = sum(1 for _c, cls, _t in events if cls not in ("entr", "exit"))
+        template = deepcopy(sld)
+        for el in (find(template, "p:timing"),):
+            if el is not None:
+                template.remove(el)
+        parts = [part]
+        anchor = next(s for s in sld_lst if pkg.target(pkg.presentation, s.get(q("r:id"))) == part)
+        for state in range(clicks + 1):
+            if state == 0:
+                target_part, root = part, sld
+                timing = find(sld, "p:timing")
+                if timing is not None:
+                    sld.remove(timing)
+            else:
+                target_part = pkg.unique_name("ppt/slides/slide{n}.xml")
+                root = deepcopy(template)
+                trans = find(root, "p:transition")
+                if trans is not None:
+                    root.remove(trans)
+                pkg.add_part(target_part, b"")
+                pkg._xml[target_part] = root
+                for r in pkg.rels(part).values():
+                    if r.type == _REL_NOTES:
+                        continue
+                    rels_root = pkg.xml(pkg.rels_name(part))
+                    src_rel = next(x for x in rels_root if x.get("Id") == r.id)
+                    if pkg.rels_name(target_part) not in pkg.parts:
+                        pkg.add_part(pkg.rels_name(target_part), b"")
+                        pkg._xml[pkg.rels_name(target_part)] = etree.Element(q("pr:Relationships"),
+                                                                             nsmap={None: NS["pr"]})
+                    pkg.xml(pkg.rels_name(target_part)).append(deepcopy(src_rel))
+                ct = pkg.xml("[Content_Types].xml")
+                ov = etree.SubElement(ct, q("ct:Override"))
+                ov.set("PartName", "/" + target_part)
+                ov.set("ContentType", _CT_SLIDE)
+                rid = pkg.add_rel(pkg.presentation, _REL_SLIDE, target_part)
+                sid = etree.Element(q("p:sldId"))
+                sid.set("id", str(next_id))
+                next_id += 1
+                sid.set(q("r:id"), rid)
+                anchor.addnext(sid)
+                anchor = sid
+                parts.append(target_part)
+            _apply_state(root, events, state)
+        out.append(SplitInfo(number, parts, ignored))
+    return out
+
+
+def _apply_state(root, events, state: int) -> None:
+    spids = {t.spid for _c, _k, t in events}
+    for cnv in list(root.iter(q("p:cNvPr"))):
+        spid = cnv.get("id")
+        if spid not in spids:
+            continue
+        shape = cnv.getparent().getparent()
+        if not _visible(events, state, spid, None):
+            if shape.getparent() is not None:
+                shape.getparent().remove(shape)
+            continue
+        body = find(shape, "p:txBody")
+        if body is None:
+            continue
+        for i, p in enumerate(body.findall(q("a:p"))):
+            if not _visible(events, state, spid, i):
+                p.set(HIDE_ATTR, "1")
+
+
+def finish_hidden(root) -> int:
+    """Markierte Absätze unsichtbar machen (Text bleibt für Layout und Einpassen erhalten). -> Anzahl."""
+    from lxml import etree
+
+    n = 0
+    for p in root.iter(q("a:p")):
+        if p.get(HIDE_ATTR) is None:
+            continue
+        del p.attrib[HIDE_ATTR]
+        n += 1
+        for clr in p.iter(q("a:srgbClr"), q("a:schemeClr"), q("a:sysClr"), q("a:prstClr"), q("a:scrgbClr")):
+            for a in clr.findall(q("a:alpha")):
+                clr.remove(a)
+            etree.SubElement(clr, q("a:alpha")).set("val", "0")
+        ppr = find(p, "a:pPr")
+        if ppr is not None and find(ppr, "a:buNone") is None:
+            for b in list(ppr):
+                if local(b) in ("buChar", "buAutoNum", "buBlip"):
+                    ppr.replace(b, etree.Element(q("a:buNone")))
+    return n

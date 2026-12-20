@@ -185,3 +185,112 @@ def test_prepare_merges_background_and_keeps_text(tmp_path):
     assert xml.count("<p:pic>") == 1                      # nur noch das Hintergrundbild
     assert rep.slides[0].merged and any(f["name"] == "GibtEsNichtSans" for f in rep.fonts)
     assert "Schriften" in rep.text()
+
+
+# ----------------------------------------------------------------------------- Einpassen und Animationen
+
+_P = "http://schemas.openxmlformats.org/presentationml/2006/main"
+
+
+def _click_timing(spids):
+    """Hauptsequenz: je Klick ein Eingangseffekt auf die Form spid."""
+    clicks, n = "", 2
+    for spid in spids:
+        a, b, c, d = n + 1, n + 2, n + 3, n + 4
+        n += 4
+        clicks += (f'<p:par><p:cTn id="{a}" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst>'
+                   f'<p:childTnLst><p:par><p:cTn id="{b}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst>'
+                   f'<p:childTnLst><p:par><p:cTn id="{c}" presetID="1" presetClass="entr" presetSubtype="0" '
+                   f'fill="hold" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst>'
+                   f'<p:set><p:cBhvr><p:cTn id="{d}" dur="1" fill="hold"/><p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>'
+                   f'<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr>'
+                   f'<p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst>'
+                   f'</p:cTn></p:par></p:childTnLst></p:cTn></p:par>')
+    return etree.fromstring(
+        f'<p:timing xmlns:p="{_P}"><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot">'
+        f'<p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq">'
+        f'<p:childTnLst>{clicks}</p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>')
+
+
+def _deck(tmp_path, build):
+    pptx = pytest.importorskip("pptx")
+    from pptx.util import Emu
+
+    prs = pptx.Presentation()
+    prs.slide_width, prs.slide_height = Emu(12192000), Emu(6858000)
+    build(prs)
+    src = tmp_path / "Deck.pptx"
+    prs.save(src)
+    return src
+
+
+def _slide_xml(path, n):
+    from songbridge.pptx_prep.ooxml import Package
+    pkg = Package.load(path)
+    return pkg.xml(pkg.slides()[n - 1])
+
+
+def test_click_animations_become_one_slide_per_step(tmp_path):
+    from pptx.util import Emu, Pt
+
+    from songbridge.pptx_prep import Options, prepare
+
+    def build(prs):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        title = s.shapes.add_textbox(Emu(500000), Emu(300000), Emu(8000000), Emu(800000))
+        title.text_frame.text = "Immer da"
+        star = s.shapes.add_shape(12, Emu(600000), Emu(2000000), Emu(2000000), Emu(2000000))   # Stern
+        txt = s.shapes.add_textbox(Emu(5000000), Emu(2000000), Emu(5000000), Emu(800000))
+        txt.text_frame.text = "Erscheint beim zweiten Klick"
+        txt.text_frame.paragraphs[0].runs[0].font.size = Pt(24)
+        s.notes_slide.notes_text_frame.text = "Notiz"
+        s._element.append(_click_timing([star.shape_id, txt.shape_id]))
+        s2 = prs.slides.add_slide(prs.slide_layouts[6])
+        s2.shapes.add_textbox(Emu(500000), Emu(300000), Emu(8000000), Emu(800000)).text_frame.text = "Danach"
+
+    src = _deck(tmp_path, build)
+    rep = prepare(src, opts=Options(renderer="python"), log=lambda m: None)
+    out = tmp_path / "Deck_propresenter.pptx"
+    texts = []
+    for n in range(1, 5):
+        sld = _slide_xml(out, n)
+        assert sld.find(f"{{{_P}}}timing") is None
+        texts.append("".join(sld.itertext()))
+    assert len(rep.slides) == 4 and rep.splits[0][:3] == (1, 1, 3)
+    assert "Immer da" in texts[0] and "Erscheint" not in texts[0]
+    assert "Erscheint" not in texts[1] and "Erscheint" in texts[2]
+    assert "Danach" in texts[3] and rep.slides[3].label == "4 (Original 2)"
+    # Stern erst ab Schritt 2 im Hintergrundbild: Schritt 1 ohne Bild (nur Text), Schritt 2 mit Bild
+    assert not rep.slides[0].merged and rep.slides[1].merged
+    import pptx
+    assert len(pptx.Presentation(out).slides) == 4            # Datei bleibt gültig
+
+
+def test_text_gets_room_and_wrap_none_is_removed(tmp_path):
+    from pptx.util import Emu, Pt
+
+    from songbridge.pptx_prep import Options, prepare
+    from songbridge.pptx_prep.ooxml import find
+
+    def build(prs):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        tight = s.shapes.add_textbox(Emu(500000), Emu(500000), Emu(4000000), Emu(500000))
+        tight.text_frame.text = "Zeile eins\nZeile zwei\nZeile drei"
+        for p in tight.text_frame.paragraphs:
+            p.runs[0].font.size = Pt(20)
+        nowrap = s.shapes.add_textbox(Emu(500000), Emu(3000000), Emu(1000000), Emu(600000))
+        nowrap.text_frame.word_wrap = False
+        nowrap.text_frame.text = "Eine ziemlich lange Zeile ohne Umbruch"
+        word = s.shapes.add_textbox(Emu(500000), Emu(4500000), Emu(700000), Emu(600000))
+        word.text_frame.text = "Donaudampfschifffahrtsgesellschaft"
+
+    src = _deck(tmp_path, build)
+    rep = prepare(src, opts=Options(renderer="python"), log=lambda m: None)
+    sld = _slide_xml(tmp_path / "Deck_propresenter.pptx", 1)
+    boxes = [sp for sp in sld.iter(f"{{{_P}}}sp")]
+    ext = [find(sp, "p:spPr/a:xfrm/a:ext") for sp in boxes]
+    assert int(ext[0].get("cy")) > 500000                    # Feld erhöht statt Text verkleinert
+    assert find(boxes[1], "p:txBody/a:bodyPr").get("wrap") == "square"
+    assert int(ext[1].get("cx")) > 1000000                   # Feld so breit wie die Zeile
+    assert int(ext[2].get("cx")) > 700000                    # langes Wort bricht nicht mitten durch
+    assert all(ok for _n, _s, ok in rep.slides[0].shrunk)

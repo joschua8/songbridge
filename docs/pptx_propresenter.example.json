@@ -6,7 +6,10 @@
     "Rockwell": ["Rockwell", "Roboto Slab"],
     "Calibri": "Carlito"
   },
-  "min_font_scale": 0.7,
+  "min_font_scale": 0.5,
+  "fit_height_safety": 0.85,
+  "fit_width_safety": 0.95,
+  "split_animations": true,
   "height_px": 1080,
   "image_format": "jpeg",
   "jpeg_quality": 90
