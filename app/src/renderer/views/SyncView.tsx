@@ -21,7 +21,7 @@ export function SyncView() {
   const [visited, setVisited] = useState<Set<Step>>(new Set([step]));
   useEffect(() => setVisited((v) => (v.has(step) ? v : new Set([...v, step]))), [step]);
   return (
-    <Page title={t("sync.title")} lead={t("sync.lead")} connection tabs={<Pipe step={step} />}>
+    <Page title={t("sync.title")} lead={t("sync.lead")} connection tabs={<></>}>
       {visited.has("import") && <div hidden={step !== "import"}><ImportStep /></div>}
       {visited.has("ppdiff") && <div hidden={step !== "ppdiff"}><DiffStep active={step === "ppdiff"} /></div>}
       {visited.has("dupes") && <div hidden={step !== "dupes"}><DupesStep active={step === "dupes"} /></div>}
@@ -29,38 +29,6 @@ export function SyncView() {
   );
 }
 
-function Pipe({ step }: { step: Step }) {
-  const { t } = useTranslation();
-  const app = useApp();
-  const ct = useCt();
-  const badge = (k: Step) => {
-    const p: PipeState | undefined = k === "import" && !ct.loggedIn ? { todo: 0, text: t("sync.pipe.notLoggedIn"), tone: "todo" } : app.pipe[k];
-    if (!p) return <Tag>{t(`sync.pipe.pending.${k}`)}</Tag>;
-    return p.tone === "ok" ? <StatusBadge status="synced">{p.text}</StatusBadge> : p.tone === "todo" ? <StatusBadge status="changed" icon="alert">{p.text}</StatusBadge> : <Tag>{p.text}</Tag>;
-  };
-  const steps: Step[] = ["import", "ppdiff", "dupes"];
-  return (
-    <div className="pipe" role="tablist" aria-label={t("sync.steps")}>
-      {steps.map((k, i) => (
-        <PipeStep key={k} n={i + 1} k={k} active={step === k} badge={badge(k)} last={i === steps.length - 1} onClick={() => app.go(k)} />
-      ))}
-    </div>
-  );
-}
-
-function PipeStep({ n, k, active, badge, last, onClick }: { n: number; k: Step; active: boolean; badge: React.ReactNode; last: boolean; onClick: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <button type="button" role="tab" aria-selected={active} className="pipe-step" onClick={onClick}>
-        <span className="nm"><span className="pn">{n}</span>{t(`sync.pipe.${k}`)}</span>
-        <small>{t(`sync.pipe.${k}Text`)}</small>
-        {badge}
-      </button>
-      {!last && <span className="pipe-link" aria-hidden><Icon name="arrowRight" /></span>}
-    </>
-  );
-}
 
 // ------------------------------------------------------------------ 1 Lieder aus ChurchTools holen
 

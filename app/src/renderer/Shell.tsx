@@ -124,7 +124,6 @@ function SideStatus() {
   const app = useApp();
   const ct = useCt();
   const lib = useLibrary();
-  const ppOk = Boolean(lib.data?.songDirOk);
   const row = (name: string, ok: boolean, detail: string) => (
     <button type="button" className={ok ? "side-status is-ok" : "side-status"} title={`${name}: ${detail}`} onClick={() => app.go("settings")}>
       <Icon name={ok ? "check" : "alert"} size={14} />
@@ -134,7 +133,6 @@ function SideStatus() {
   return (
     <div className="side-status-list" aria-label={t("conn.label")}>
       {row("ChurchTools", ct.loggedIn, ct.loggedIn ? ct.user || t("conn.loggedIn") : t("conn.notLoggedIn"))}
-      {row("ProPresenter", ppOk, !lib.data ? t("conn.checking") : ppOk ? t("conn.library", { count: lib.data.songDirCount }) : t("conn.noLibrary"))}
     </div>
   );
 }
@@ -149,27 +147,12 @@ export function Page({ title, lead, actions, connection, tabs, children, fill }:
         <div className="page-title"><h1>{title}</h1>{lead && <p>{lead}</p>}</div>
         {actions && <div className="row">{actions}</div>}
       </header>
-      {connection && <Connection />}
       {tabs && <div className="page-tabs">{tabs}</div>}
       {children}
     </section>
   );
 }
 
-/** ChurchTools ━━ Logo ━━ ProPresenter. Ein Klick führt zu den Einstellungen. */
-export function Connection() {
-  const { t } = useTranslation();
-  const app = useApp();
-  const ct = useCt();
-  const lib = useLibrary();
-  const ppOk = Boolean(lib.data?.songDirOk);
-  return (
-    <ConnectionBar label={t("conn.label")} title={t("conn.toSettings")} onClick={() => app.go("settings")}
-      source={{ name: "ChurchTools", connected: ct.loggedIn, detail: ct.loggedIn ? t("conn.loggedInAs", { user: ct.user }) : t("conn.notLoggedIn") }}
-      target={{ name: "ProPresenter", connected: ppOk,
-        detail: !lib.data ? t("conn.checking") : ppOk ? t("conn.library", { count: lib.data.songDirCount }) : t("conn.noLibrary") }} />
-  );
-}
 
 /** Hinweis „Update bereit“ unten rechts (02-design.md). „Später“ blendet ihn aus, der Punkt an Einstellungen bleibt. */
 function UpdateToast() {
