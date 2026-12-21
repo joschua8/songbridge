@@ -9,6 +9,7 @@
   "main": "dist/main/index.js",
   "scripts": {
     "dev": "npm run build:main && vite build && electron .",
+    "web": "node scripts/web.mjs",
     "build": "npm run build:main && vite build",
     "build:main": "node scripts/build-main.mjs",
     "icons": "node scripts/icons.mjs",

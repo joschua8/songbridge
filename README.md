@@ -101,6 +101,17 @@ npm install
 npm run dev        # builds and starts Electron; the backend runs as `python -m songbridge --desktop`
 ```
 
+### Running the interface in the browser (development)
+
+```sh
+cd app
+npm run web        # starts the backend and the Vite dev server together, opens http://localhost:5173
+```
+
+Changes to the interface show up immediately (hot reload), and you can use the browser's developer tools.
+Updates, "open logs" and the app menu are not available there. Ctrl+C stops both the backend and Vite.
+`SONGBRIDGE_WEB_PORT` changes the port. The backend only accepts that address while `npm run web` runs.
+
 Set `SONGBRIDGE_PYTHON` if your Python with the requirements is not `python3` (e.g. `../.venv/bin/python`).
 `npm run typecheck`, `npm run lint` and `npm test` check the app, `python -m pytest tests` the backend.
 
