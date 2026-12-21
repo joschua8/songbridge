@@ -1,8 +1,8 @@
 // Rahmen der App: Seitenleiste, Ansichten, ConnectionBar, Update-Hinweis, Sprache und Darstellung.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, ConnectionBar, Icon, Sidebar } from "../design-system/components";
-import { useApi, useAppSettings, useCt, useLibrary } from "./api/hooks";
+import { Button, Icon, Sidebar } from "../design-system/components";
+import { useApi, useAppSettings, useCt } from "./api/hooks";
 import { useBridge, useUpdateStatus } from "./bridge";
 import i18n, { languageFromLocale } from "../i18n";
 import { AppStateProvider, NAV, navOf, useApp, type NavId } from "./store";
@@ -123,7 +123,6 @@ function SideStatus() {
   const { t } = useTranslation();
   const app = useApp();
   const ct = useCt();
-  const lib = useLibrary();
   const row = (name: string, ok: boolean, detail: string) => (
     <button type="button" className={ok ? "side-status is-ok" : "side-status"} title={`${name}: ${detail}`} onClick={() => app.go("settings")}>
       <Icon name={ok ? "check" : "alert"} size={14} />
@@ -138,7 +137,7 @@ function SideStatus() {
 }
 
 /** Seitenkopf einer Ansicht: Titel, Kurzbeschreibung, Aktionen; darunter ConnectionBar und Tabs. */
-export function Page({ title, lead, actions, connection, tabs, children, fill }: {
+export function Page({ title, lead, actions, tabs, children, fill }: {
   title: ReactNode; lead?: ReactNode; actions?: ReactNode; connection?: boolean; tabs?: ReactNode; children: ReactNode; fill?: boolean;
 }) {
   return (

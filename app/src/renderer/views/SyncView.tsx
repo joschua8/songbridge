@@ -2,14 +2,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Icon, StatusBadge } from "../../design-system/components";
+import { Button, StatusBadge } from "../../design-system/components";
 import { Checkbox, ConfirmButton, EmptyState, Marked, Notice, Progress, StatTile, Tag, TwoColumnDiff, wordDiff } from "../../ui";
 import { saveResponse } from "../api/client";
 import { KEYS, useApi, useCt, useHandleLoginError } from "../api/hooks";
 import type { DiffResponse, DiffRow, DupeFile, DupeGroup, DupesDeleteResult, DupesResponse, ImportState, ImportSummary, SyncPlan, WriteResult } from "../api/types";
 import { collator, fmtDateTime } from "../../i18n";
 import { Page } from "../Shell";
-import { useApp, type PipeState, type ViewId } from "../store";
+import { useApp, type ViewId } from "../store";
 import { errText } from "./common";
 
 type Step = "import" | "ppdiff" | "dupes";
