@@ -649,11 +649,28 @@ def test_caption_keeps_its_place(tmp_path, some_font, monkeypatch):
     shapes = _text_shapes(out)
 
     def baseline(sp):
-        spacing = int(sp.find(".//a:lnSpc/a:spcPts", NS).get("val")) / 100
-        return int(sp.find(".//a:off", NS).get("y")) + 0.8 * spacing * 12700
+        """Wie ProPresenter sie setzt: 0,95 × Schriftgröße unter der Feldoberkante."""
+        return int(sp.find(".//a:off", NS).get("y")) + 0.95 * int(sp.find(".//a:rPr", NS).get("sz")) * 127
 
-    assert baseline(shapes["Am Rand"]) == pytest.approx(edge + 0.8 * 48 * 12700, abs=12700)
-    assert baseline(shapes["Unter dem Bild"]) == pytest.approx(narrow + 0.8 * 48 * 12700, abs=12700)
+    want = (48 - 0.2 * 40) * 12700                            # im Original: Zeilenabstand 48, Schrift 40
+    assert baseline(shapes["Unter dem Bild"]) == pytest.approx(narrow + want, abs=12700)
+    assert baseline(shapes["Am Rand"]) == pytest.approx(6858000 - 0.03 * 40 * 12700, abs=12700)   # nicht darunter
+
+
+def test_missing_weight_uses_an_installed_face(monkeypatch):
+    """Nur der fette Schnitt ist da: ProPresenter würde „… Medium“ als fehlend melden."""
+    def rec(family, weight, full):
+        return {"family": family, "legacy_family": family, "style": "", "full": full, "postscript": [], "weight": weight,
+                "italic": False, "category": "sans", "file": ""}
+
+    recs = [rec("Schmal", 700, "Schmal Bold")]
+    monkeypatch.setattr(fonts, "installed_fonts", lambda refresh=False: recs)
+    monkeypatch.setattr(fonts, "_index", {"schmal": {"Schmal"}, "schmalbold": {"Schmal"}})
+    monkeypatch.setattr(fonts, "_fam_index", {"schmal": recs})
+    assert fonts.exact_face("Schmal Medium", bold=True) == "Schmal Bold"
+    assert fonts.exact_face("Schmal Bold", bold=True) == "Schmal Bold"
+    assert fonts.exact_face("Schmal", bold=True) == "Schmal"
+    assert fonts.exact_face("Andere") is None
 
 
 def test_notes_beside_the_slide_stay_there(tmp_path, some_font):

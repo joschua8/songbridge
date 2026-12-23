@@ -99,6 +99,7 @@ class Report:
     renderer_note: str = ""
     fonts: list[dict] = field(default_factory=list)
     missing: list[dict] = field(default_factory=list)   # sichtbar ersetzte Schriften: {name, replacement, slides, installable}
+    faces: dict = field(default_factory=dict)           # nicht installierte Schnitte: {(vorher, nachher): Folien}
     slides: list[SlideReport] = field(default_factory=list)
     general: list[str] = field(default_factory=list)
     unrendered: dict = field(default_factory=dict)   # Folie -> IDs, die der Python-Renderer nicht zeichnen konnte
@@ -307,6 +308,32 @@ def replace_fonts(pkg: Package, resolver) -> set:
         for a in ("panose", "pitchFamily", "charset"):
             el.attrib.pop(a, None)
         changed.add(el)
+    return changed
+
+
+def _use_exact_faces(pkg: Package, parts: list[str]) -> dict[tuple[str, str], list[int]]:
+    """Auf den Folien nur Schnitte nennen, die es auf diesem Computer gibt. -> {(vorher, nachher): Foliennummern}"""
+    changed: dict[tuple[str, str], list[int]] = {}
+    for n, part in enumerate(parts, 1):
+        for r in pkg.xml(part).iter(q("a:r"), q("a:fld")):
+            rpr = find(r, "a:rPr")
+            lat = find(rpr, "a:latin")
+            face = lat.get("typeface", "") if lat is not None else ""
+            if not face.strip() or face.startswith("+"):
+                continue
+            bold, italic = (rpr.get(k) in ("1", "true") for k in ("b", "i"))
+            new = fonts.exact_face(face, bold, italic)
+            if new is None or new == face:
+                continue
+            for tag in ("a:latin", "a:ea", "a:cs", "a:sym"):
+                el = find(rpr, tag)
+                if el is not None and el.get("typeface") == face:
+                    el.set("typeface", new)
+                    for a in ("panose", "pitchFamily", "charset"):
+                        el.attrib.pop(a, None)
+            slides = changed.setdefault((face, new), [])
+            if n not in slides:
+                slides.append(n)
     return changed
 
 
@@ -525,6 +552,7 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
     report.missing = _missing_on_slides(pkg, [p[1] for p in plans], resolver, embedded)
     originals = [fit.original_layout(el, paras, original_width) if paras else None for _sr, el, paras in text_paras]
     replace_fonts(pkg, resolver)
+    report.faces = _use_exact_faces(pkg, [p[1] for p in plans])
     for (sr, el, paras), original in zip(text_paras, originals):
         if not paras:
             continue
