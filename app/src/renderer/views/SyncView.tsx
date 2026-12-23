@@ -2,26 +2,28 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Icon, StatusBadge } from "../../design-system/components";
+import { Button, StatusBadge, Tabs } from "../../design-system/components";
 import { Checkbox, ConfirmButton, EmptyState, Marked, Notice, Progress, StatTile, Tag, TwoColumnDiff, wordDiff } from "../../ui";
 import { saveResponse } from "../api/client";
 import { KEYS, useApi, useCt, useHandleLoginError } from "../api/hooks";
 import type { DiffResponse, DiffRow, DupeFile, DupeGroup, DupesDeleteResult, DupesResponse, ImportState, ImportSummary, SyncPlan, WriteResult } from "../api/types";
 import { collator, fmtDateTime } from "../../i18n";
 import { Page } from "../Shell";
-import { useApp, type PipeState, type ViewId } from "../store";
+import { useApp, type ViewId } from "../store";
 import { errText } from "./common";
 
 type Step = "import" | "ppdiff" | "dupes";
+const STEPS: Step[] = ["import", "ppdiff", "dupes"];
 
 export function SyncView() {
   const { t } = useTranslation();
   const app = useApp();
-  const step: Step = (["import", "ppdiff", "dupes"] as ViewId[]).includes(app.view) ? (app.view as Step) : "import";
+  const step: Step = (STEPS as ViewId[]).includes(app.view) ? (app.view as Step) : "import";
   const [visited, setVisited] = useState<Set<Step>>(new Set([step]));
   useEffect(() => setVisited((v) => (v.has(step) ? v : new Set([...v, step]))), [step]);
   return (
-    <Page title={t("sync.title")} lead={t("sync.lead")} connection tabs={<Pipe step={step} />}>
+    <Page title={t("sync.title")} lead={t("sync.lead")} connection
+      tabs={<Tabs<Step> label={t("sync.steps")} value={step} onChange={app.go} items={STEPS.map((id) => ({ id, label: t(`sync.pipe.${id}`) }))} />}>
       {visited.has("import") && <div hidden={step !== "import"}><ImportStep /></div>}
       {visited.has("ppdiff") && <div hidden={step !== "ppdiff"}><DiffStep active={step === "ppdiff"} /></div>}
       {visited.has("dupes") && <div hidden={step !== "dupes"}><DupesStep active={step === "dupes"} /></div>}
@@ -29,38 +31,6 @@ export function SyncView() {
   );
 }
 
-function Pipe({ step }: { step: Step }) {
-  const { t } = useTranslation();
-  const app = useApp();
-  const ct = useCt();
-  const badge = (k: Step) => {
-    const p: PipeState | undefined = k === "import" && !ct.loggedIn ? { todo: 0, text: t("sync.pipe.notLoggedIn"), tone: "todo" } : app.pipe[k];
-    if (!p) return <Tag>{t(`sync.pipe.pending.${k}`)}</Tag>;
-    return p.tone === "ok" ? <StatusBadge status="synced">{p.text}</StatusBadge> : p.tone === "todo" ? <StatusBadge status="changed" icon="alert">{p.text}</StatusBadge> : <Tag>{p.text}</Tag>;
-  };
-  const steps: Step[] = ["import", "ppdiff", "dupes"];
-  return (
-    <div className="pipe" role="tablist" aria-label={t("sync.steps")}>
-      {steps.map((k, i) => (
-        <PipeStep key={k} n={i + 1} k={k} active={step === k} badge={badge(k)} last={i === steps.length - 1} onClick={() => app.go(k)} />
-      ))}
-    </div>
-  );
-}
-
-function PipeStep({ n, k, active, badge, last, onClick }: { n: number; k: Step; active: boolean; badge: React.ReactNode; last: boolean; onClick: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <button type="button" role="tab" aria-selected={active} className="pipe-step" onClick={onClick}>
-        <span className="nm"><span className="pn">{n}</span>{t(`sync.pipe.${k}`)}</span>
-        <small>{t(`sync.pipe.${k}Text`)}</small>
-        {badge}
-      </button>
-      {!last && <span className="pipe-link" aria-hidden><Icon name="arrowRight" /></span>}
-    </>
-  );
-}
 
 // ------------------------------------------------------------------ 1 Lieder aus ChurchTools holen
 
@@ -479,7 +449,7 @@ function DupesStep({ active }: { active: boolean }) {
 
   useEffect(() => {
     if (!data) return setPipe("dupes", undefined);
-    const n = data.groups.length;
+    const n = data.groups.filter((g) => g.kind === "duplicate").length;
     setPipe("dupes", { todo: 0, text: n ? t("sync.pipe.dupes", { count: n }) : t("sync.pipe.noDupes"), tone: n ? "todo" : "ok" });
   }, [data, setPipe, t]);
 
@@ -487,10 +457,14 @@ function DupesStep({ active }: { active: boolean }) {
     const query = q.trim().toLowerCase();
     return (data?.groups ?? []).filter((g) => (!query || `${g.title} ${g.files.map((f) => f.file).join(" ")}`.toLowerCase().includes(query)) && (!onlyDiff || g.status !== "identical"));
   }, [data, q, onlyDiff]);
-  const files = (data?.groups ?? []).flatMap((g) => g.files.filter((f) => !f.keep));
-  const extra = (data?.groups ?? []).reduce((n, g) => n + g.files.length - 1, 0);
-  const selectWhere = (fn: (f: DupeFile) => boolean) => setSel(new Set([...sel, ...groups.flatMap((g) => g.files.filter((f) => !f.keep && fn(f)).map((f) => f.path))]));
-  const wholeSongs = (data?.groups ?? []).filter((g) => g.files.every((f) => sel.has(f.path))).length;
+  const dupes = (data?.groups ?? []).filter((g) => g.kind === "duplicate");
+  const sameName = (data?.groups ?? []).filter((g) => g.kind === "name");
+  const extra = dupes.flatMap((g) => g.files.filter((f) => !f.keep));
+  // Sammelauswahl nur in echten Duplikat-Gruppen: gleicher Name mit anderem Text ist ein anderes Lied.
+  const selectWhere = (fn: (f: DupeFile) => boolean) => setSel(new Set([...sel, ...groups.filter((g) => g.kind === "duplicate").flatMap((g) => g.files.filter((f) => !f.keep && fn(f)).map((f) => f.path))]));
+  const copies = new Set(dupes.flatMap((g) => g.files.map((f) => f.path)));
+  const single = new Set(sameName.flatMap((g) => g.files.map((f) => f.path)).filter((p) => !copies.has(p)));
+  const wholeSongs = dupes.filter((g) => g.files.every((f) => sel.has(f.path))).length + [...single].filter((p) => sel.has(p)).length;
 
   const remove = async () => {
     if (!data) return;
@@ -498,7 +472,7 @@ function DupesStep({ active }: { active: boolean }) {
     try {
       // je gelöschter Datei: welche Datei der Gruppe bleibt (für den Abgleich – das Lied gilt dann als vorhanden)
       const aliases: { deleted: string; kept: string }[] = [];
-      for (const g of data.groups) {
+      for (const g of dupes) {
         const kept = g.files.find((f) => f.keep && !sel.has(f.path)) || g.files.find((f) => !sel.has(f.path));
         if (kept) g.files.forEach((f) => { if (sel.has(f.path)) aliases.push({ deleted: f.path, kept: kept.path }); });
       }
@@ -519,6 +493,7 @@ function DupesStep({ active }: { active: boolean }) {
 
   const status = (s?: string) => s === "identical" ? <StatusBadge status="synced" title={t("sync.dupes.identicalHint")}>{t("sync.dupes.identical")}</StatusBadge>
     : s === "layout" ? <StatusBadge status="changed" title={t("sync.dupes.layoutHint")}>{t("sync.dupes.layout")}</StatusBadge>
+    : s === "minor" ? <StatusBadge status="changed" title={t("sync.dupes.minorHint")}>{t("sync.dupes.minor")}</StatusBadge>
     : s === "text" ? <StatusBadge status="missing">{t("sync.dupes.text")}</StatusBadge> : null;
 
   return (
@@ -534,10 +509,10 @@ function DupesStep({ active }: { active: boolean }) {
       {error && <SettingsHint error={error.text} needsSettings={error.settings} />}
       {data && (
         <div className="stats">
-          <StatTile value={data.groups.length} label={t("sync.dupes.s.groups")} tone="info" />
-          <StatTile value={extra} label={t("sync.dupes.s.extra")} tone="warn" />
-          <StatTile value={files.filter((f) => f.status === "identical").length} label={t("sync.dupes.s.identical")} tone="ok" />
-          <StatTile value={files.filter((f) => f.status === "text").length} label={t("sync.dupes.s.text")} tone="danger" />
+          <StatTile value={dupes.length} label={t("sync.dupes.s.groups")} tone="info" />
+          <StatTile value={extra.length} label={t("sync.dupes.s.extra")} tone="warn" />
+          <StatTile value={extra.filter((f) => f.status === "identical").length} label={t("sync.dupes.s.identical")} tone="ok" />
+          <StatTile value={sameName.length} label={t("sync.dupes.s.text")} tone="danger" />
         </div>
       )}
       <div className="panel">
@@ -551,9 +526,15 @@ function DupesStep({ active }: { active: boolean }) {
           <Button variant="quiet" onClick={() => setSel(new Set())}>{t("sync.dupes.selNone")}</Button>
         </div>
         <div className="rows">
-          {loading ? <p className="list-empty">{t("sync.dupes.searching")}</p> : groups.length ? groups.map((g) => (
-            <DupeGroupView key={g.title + g.files[0]?.path} g={g} fold={fold} sel={sel} setSel={setSel} status={status} />
-          )) : data && <p className="list-empty">{data.groups.length ? t("sync.dupes.noMatch") : t("sync.dupes.none")}</p>}
+          {loading ? <p className="list-empty">{t("sync.dupes.searching")}</p> : groups.length ? (["duplicate", "name"] as const).map((kind) => {
+            const list = groups.filter((g) => g.kind === kind);
+            return list.length > 0 && (
+              <section key={kind} aria-label={t(`sync.dupes.kind.${kind}`)}>
+                {kind === "name" && <div className="panel-pad"><Notice kind="warn"><b>{t("sync.dupes.kind.name")}</b> {t("sync.dupes.nameHint")}</Notice></div>}
+                {list.map((g) => <DupeGroupView key={g.title + g.files[0]?.path} g={g} fold={fold} sel={sel} setSel={setSel} status={status} />)}
+              </section>
+            );
+          }) : data && <p className="list-empty">{data.groups.length ? t("sync.dupes.noMatch") : t("sync.dupes.none")}</p>}
         </div>
         <div className="actionbar">
           <ConfirmButton variant="danger" icon="trash" disabled={!sel.size || deleting} timeout={5000}
@@ -585,17 +566,17 @@ function DupeGroupView({ g, fold, sel, setSel, status }: { g: DupeGroup; fold: b
               {f.error && <span style={{ color: "var(--danger)" }}> · {f.error}</span>}
             </div>
             {!f.keep && keep && (f.status === "identical"
-              ? <details className="item-meta" style={{ marginTop: 4 }}><summary>{t("sync.dupes.showAnyway")}</summary><SideBySide keep={keep} f={f} fold={fold} /></details>
-              : <SideBySide keep={keep} f={f} fold={fold} />)}
+              ? <details className="item-meta" style={{ marginTop: 4 }}><summary>{t("sync.dupes.showAnyway")}</summary><SideBySide keep={keep} f={f} fold={fold} suggest={g.kind === "duplicate"} /></details>
+              : <SideBySide keep={keep} f={f} fold={fold} suggest={g.kind === "duplicate"} />)}
           </div>
-          <div>{f.keep ? <StatusBadge status="synced" title={t("sync.dupes.keepHint")}>{t("sync.dupes.keep")}</StatusBadge> : status(f.status)}</div>
+          <div>{!f.keep ? status(f.status) : g.kind === "duplicate" && <StatusBadge status="synced" title={t("sync.dupes.keepHint")}>{t("sync.dupes.keep")}</StatusBadge>}</div>
         </div>
       ))}
     </div>
   );
 }
 
-function SideBySide({ keep, f, fold }: { keep: DupeFile; f: DupeFile; fold: boolean }) {
+function SideBySide({ keep, f, fold, suggest }: { keep: DupeFile; f: DupeFile; fold: boolean; suggest: boolean }) {
   const { t } = useTranslation();
   const metaKeys: [string, (x: DupeFile) => string][] = [
     [t("sync.dupes.slides"), (x) => String(x.slides)], [t("sync.dupes.arrangement"), (x) => (x.arrangement || []).join(" · ") || "–"],
@@ -624,7 +605,7 @@ function SideBySide({ keep, f, fold }: { keep: DupeFile; f: DupeFile; fold: bool
     <div className="sbs">
       <table>
         <colgroup><col style={{ width: "50%" }} /><col style={{ width: "50%" }} /></colgroup>
-        <thead><tr><th>{keep.file} <StatusBadge status="synced">{t("sync.dupes.keep")}</StatusBadge></th><th>{f.file}</th></tr></thead>
+        <thead><tr><th>{keep.file} {suggest && <StatusBadge status="synced">{t("sync.dupes.keep")}</StatusBadge>}</th><th>{f.file}</th></tr></thead>
         <tbody>
           {metaKeys.map(([label, get]) => {
             const l = get(keep), r = get(f), d = l !== r ? "diffv" : undefined;

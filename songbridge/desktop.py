@@ -9,6 +9,8 @@ Die App startet `songbridge-backend --desktop --port 0 --token <zufällig> --wat
   * `--watch-stdin`: Die App hält stdin offen. Endet es (App beendet oder abgestürzt), beendet sich auch der
     Dienst – es bleiben keine verwaisten Prozesse zurück.
   * Updates macht die App selbst.
+  * Nur für die Entwicklung: `SONGBRIDGE_DEV_ORIGIN=http://localhost:5173` erlaubt zusätzlich diese Herkunft
+    (Oberfläche im Browser, `npm run web`). Der Zugangsschlüssel bleibt Pflicht.
 """
 
 from __future__ import annotations
@@ -27,12 +29,13 @@ from werkzeug.serving import make_server
 from songbridge import paths
 
 APP_ORIGIN = "app://songbridge"
+DEV_ORIGIN_ENV = "SONGBRIDGE_DEV_ORIGIN"
 TOKEN_HEADER = "X-SongBridge-Token"
 READY_PREFIX = "SONGBRIDGE_READY "
 BUSY_PATH = "/api/desktop/busy"
 # Header, die die Oberfläche lesen darf (Dateiname, Export- und Playlist-Ergebnisse)
 EXPOSED_HEADERS = ("Content-Disposition", "X-Export-Failed", "X-Playlist-Notes", "X-Playlist-Items", "X-Report",
-                   "X-Font-Replacements")
+                   "X-Missing-Fonts")
 
 log = logging.getLogger("songbridge")
 
@@ -49,9 +52,15 @@ def setup_logging() -> None:
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
 
 
+def _allowed_origins() -> set[str]:
+    dev = os.environ.get(DEV_ORIGIN_ENV, "").strip()
+    return {APP_ORIGIN, dev} if dev else {APP_ORIGIN}
+
+
 def _cors(resp: Response) -> Response:
-    if request.headers.get("Origin") == APP_ORIGIN:
-        resp.headers["Access-Control-Allow-Origin"] = APP_ORIGIN
+    origin = request.headers.get("Origin")
+    if origin in _allowed_origins():
+        resp.headers["Access-Control-Allow-Origin"] = origin
         resp.headers["Access-Control-Allow-Headers"] = f"Content-Type, {TOKEN_HEADER}"
         resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
         resp.headers["Access-Control-Expose-Headers"] = ", ".join(EXPOSED_HEADERS)
@@ -72,7 +81,7 @@ def protect(app: Flask, token: str) -> None:
 
     @app.before_request
     def _check_token():
-        if request.method == "OPTIONS" and request.headers.get("Origin") == APP_ORIGIN:
+        if request.method == "OPTIONS" and request.headers.get("Origin") in _allowed_origins():
             return _cors(Response(status=204))
         if same(request.headers.get(TOKEN_HEADER)):
             if request.path != BUSY_PATH:

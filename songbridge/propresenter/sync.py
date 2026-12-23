@@ -12,6 +12,7 @@ Status je Lied:  same | different | db_only | pp_only | error
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import time
@@ -418,6 +419,12 @@ class DupFile:
                 for sl in g["slides"] for ln in sl]
 
     @property
+    def title(self) -> list[str]:
+        """Zeilen der Titelfolie (Titel, Autor, Copyright)."""
+        return [ln for g in self.structure.get("groups", []) if g["name"] == pro_export.TITLE_NAME
+                for sl in g["slides"] for ln in sl]
+
+    @property
     def is_copy(self) -> bool:
         return base_title(self.path.stem) != nfc(self.path.stem).strip()
 
@@ -445,12 +452,63 @@ def side_by_side(left: list[dict], right: list[dict]) -> list[dict]:
     return out
 
 
+def _same_song_key(d: DupFile) -> tuple | None:
+    """Schlüssel „ist dasselbe Lied“. Nur der Liedtext zählt, nie der Name allein.
+
+    Bei sehr kurzen Texten („Halleluja“) muss zusätzlich der Name passen, ohne Text (nur Bilder) zählt nur eine
+    bytegleiche Kopie. None = nicht lesbar, dann wird nie ein Duplikat behauptet.
+    """
+    if d.error:
+        return None
+    if (key := d.content_key()) is not None:
+        return "text", key
+    short = tuple(n for n in (norm_line(x) for x in d.lines) if n)
+    if short:
+        return "short", norm_name(base_title(d.path.stem)), short
+    return "bytes", hashlib.sha256(d.path.read_bytes()).hexdigest()
+
+
+def _dup_status(keep: DupFile, d: DupFile, pairs: list[dict]) -> str:
+    """identical: alles gleich | layout: gleicher Text, andere Folien/Formatierung |
+    minor: gleicher Liedtext, aber andere Titelfolie, Satzzeichen oder Zeilenfolge."""
+    same_layout = (d.structure["format"] == keep.structure["format"]
+                   and d.structure["arrangement"] == keep.structure["arrangement"])
+    if all(p["op"] == "same" for p in pairs):
+        return "identical" if same_layout else "layout"
+    return "layout" if keep.lines == d.lines and keep.title == d.title else "minor"
+
+
+def _dup_group(kind: str, title: str, members: list[DupFile]) -> dict:
+    keep = members[0]
+    rows = []
+    for d in members:
+        st = d.path.stat()
+        row = {
+            "path": str(d.path), "file": nfc(d.path.name), "library": d.library, "size": st.st_size,
+            "modified": st.st_mtime, "lines": len(d.lines), "slides": d.structure.get("slides", 0),
+            "arrangement": d.structure.get("arrangement", []), "format": d.structure.get("format", {}),
+            "keep": d is keep, "error": d.error,
+        }
+        if d is not keep:
+            pairs = side_by_side(_rows(keep.structure) if keep.structure else [],
+                                 _rows(d.structure) if d.structure else [])
+            row["status"] = "text" if kind == "name" else _dup_status(keep, d, pairs)
+            row["pairs"] = pairs[:600]
+            row["changes"] = sum(p["op"] != "same" for p in pairs)
+        rows.append(row)
+    statuses = {r.get("status") for r in rows}
+    return {"kind": kind, "title": title, "files": rows,
+            "status": next((s for s in ("text", "minor", "layout") if s in statuses), "identical")}
+
+
 def find_duplicates(dirs: list[tuple[str, Path]], preferred: str = "") -> list[dict]:
     """Doppelte Präsentationen in den Bibliotheksordnern dirs = [(Bibliothek, Ordner)].
 
-    Zusammen gehören Dateien mit gleichem Namen (ohne Kopie-Endung, Groß/klein und Satzzeichen egal) oder gleichem
-    Liedtext. Je Gruppe wird eine Datei zum Behalten vorgeschlagen (ohne Kopie-Endung, in der bevorzugten
-    Bibliothek, mit dem meisten Text, zuletzt geändert); die anderen werden mit ihr verglichen.
+    kind „duplicate“: gleicher Liedtext, egal unter welchem Namen (siehe _same_song_key). Eine Datei wird zum Behalten
+        vorgeschlagen (ohne Kopie-Endung, in der bevorzugten Bibliothek, zuletzt geändert).
+    kind „name“: gleicher Name (ohne Kopie-Endung), aber anderer Text – ein anderes Lied oder eine andere Fassung.
+        Das ist kein Duplikat und darf nie automatisch zum Löschen ausgewählt werden. Echte Kopien stehen hier nicht
+        noch einmal: je Fassung nur eine Datei. „keep“ ist dort nur die Vergleichsdatei.
     """
     files: list[DupFile] = []
     for library, folder in dirs:
@@ -461,66 +519,20 @@ def find_duplicates(dirs: list[tuple[str, Path]], preferred: str = "") -> list[d
             except Exception as exc:  # defekte Datei trotzdem anzeigen (Name kann doppelt sein)
                 d.error = f"nicht lesbar: {exc}"
             files.append(d)
+    files.sort(key=lambda d: (bool(d.error), d.is_copy, d.library != preferred, -len(d.lines), -d.path.stat().st_mtime))
 
-    parent = list(range(len(files)))
+    songs: dict[tuple, list[DupFile]] = {}
+    names: dict[str, dict[tuple, DupFile]] = {}   # Name -> je Fassung die erste (beste) Datei
+    for d in files:
+        key = _same_song_key(d) or ("unreadable", str(d.path))
+        songs.setdefault(key, []).append(d)
+        if name := norm_name(base_title(d.path.stem)):
+            names.setdefault(name, {}).setdefault(key, d)
 
-    def find(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    def union(i: int, j: int) -> None:
-        parent[find(i)] = find(j)
-
-    seen: dict[tuple, int] = {}
-    for i, d in enumerate(files):
-        keys = [("name", norm_name(base_title(d.path.stem)))]
-        if (ck := d.content_key()) is not None:
-            keys.append(("text", ck))
-        for key in keys:
-            if key[1] and key in seen:
-                union(i, seen[key])
-            else:
-                seen.setdefault(key, i)
-
-    groups: dict[int, list[DupFile]] = {}
-    for i, d in enumerate(files):
-        groups.setdefault(find(i), []).append(d)
-
-    out = []
-    for members in groups.values():
-        if len(members) < 2:
-            continue
-        members.sort(key=lambda d: (d.is_copy, d.library != preferred, -len(d.lines), -d.path.stat().st_mtime))
-        keep = members[0]
-        rows = []
-        keep_rows = _rows(keep.structure) if keep.structure else []
-        for d in members:
-            st = d.path.stat()
-            row = {
-                "path": str(d.path), "file": nfc(d.path.name), "library": d.library, "size": st.st_size,
-                "modified": st.st_mtime, "lines": len(d.lines), "slides": d.structure.get("slides", 0),
-                "arrangement": d.structure.get("arrangement", []), "format": d.structure.get("format", {}),
-                "keep": d is keep, "error": d.error,
-            }
-            if d is not keep:
-                rows_d = _rows(d.structure) if d.structure else []
-                pairs = side_by_side(keep_rows, rows_d)
-                text_same = not d.error and not keep.error and all(p["op"] == "same" for p in pairs)
-                layout_same = (d.structure.get("format") == keep.structure.get("format")
-                               and d.structure.get("arrangement") == keep.structure.get("arrangement"))
-                # identical: Text, Folienaufteilung, Arrangement und Formatierung gleich
-                row["status"] = ("identical" if text_same and layout_same
-                                 else "layout" if text_same else "text")
-                row["pairs"] = pairs[:600]
-                row["changes"] = sum(p["op"] != "same" for p in pairs)
-            rows.append(row)
-        title = base_title(keep.path.stem)
-        status = {r.get("status") for r in rows if not r["keep"]}
-        out.append({"title": title, "files": rows,
-                    "status": "text" if "text" in status else "layout" if "layout" in status else "identical"})
-    out.sort(key=lambda g: g["title"].casefold())
+    out = [_dup_group("duplicate", base_title(m[0].path.stem), m) for m in songs.values() if len(m) > 1]
+    out += [_dup_group("name", base_title(next(iter(v.values())).path.stem), list(v.values()))
+            for v in names.values() if len(v) > 1]
+    out.sort(key=lambda g: (g["kind"] == "name", g["title"].casefold()))
     return out
 
 

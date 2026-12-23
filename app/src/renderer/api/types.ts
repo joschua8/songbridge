@@ -105,16 +105,15 @@ export interface WriteResult { written: string[]; failed: string[]; dir: string;
 
 export interface DupeLine { k: "text" | "group" | "slide"; text: string }
 export interface DupePair { op: "same" | "change" | "del" | "add"; l?: DupeLine; r?: DupeLine }
+export type DupeStatus = "identical" | "layout" | "minor" | "text";
 export interface DupeFile {
   path: string; file: string; library: string; modified: number; slides: number; lines: number; size: number; error?: string;
-  keep: boolean; status?: "identical" | "layout" | "text"; arrangement?: string[]; format?: Record<string, unknown>; pairs?: DupePair[];
+  keep: boolean; status?: DupeStatus; arrangement?: string[]; format?: Record<string, unknown>; pairs?: DupePair[];
 }
-export interface DupeGroup { title: string; status: "identical" | "layout" | "text"; files: DupeFile[] }
+/** duplicate: gleicher Liedtext. name: nur der Name ist gleich – kein Duplikat, wird nie gesammelt ausgewählt. */
+export interface DupeGroup { kind: "duplicate" | "name"; title: string; status: DupeStatus; files: DupeFile[] }
 export interface DupesResponse { dirs: { library: string; path: string }[]; groups: DupeGroup[] }
 export interface DupesDeleteResult { moved: string[]; failed: string[]; backup: string }
 
 export interface ToolInfo { ytdlp: boolean; ffmpeg: boolean; soffice: boolean }
 export interface YoutubeJob { id: string; status: "queued" | "running" | "done" | "error"; progress?: number; title?: string; filename?: string; error?: string; speed?: string; eta?: string }
-export interface FontsResponse { settings: { auto_replace: boolean; overrides: Record<string, string> }; installed: string[]; installedCount: number }
-export interface FontScan { files?: number; fonts: { name: string; installed: boolean; replacement?: string; reason?: string; count: number; docs?: string[] }[] }
-export interface FontFixResult { changed: number; replacements: unknown; backup?: string }

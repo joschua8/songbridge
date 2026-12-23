@@ -861,7 +861,7 @@ def _media_files(row: dict, settings: playlist.PlaylistSettings, tmp: Path, font
             # bearbeitbar, Schriften ersetzt und eingepasst). playlist_entries macht daraus einen Platzhalter,
             # die <Name>_propresenter.pptx kommt ins ZIP und wird in ProPresenter als Präsentation importiert.
             return [_prepare_pptx(target, font_log)]
-        if target.suffix.lower() == ".pptx" and fonts.load_settings()["auto_replace"]:
+        if target.suffix.lower() == ".pptx":
             # Fehlende Schriften vor dem Umwandeln ersetzen, damit LibreOffice/PowerPoint die Ersatzschrift rendert
             fixed = target.with_name(target.stem + ".fonts.pptx")
             try:
@@ -882,14 +882,13 @@ def _prepare_pptx(src: Path, font_log: list) -> Path:
     from songbridge import pptx_prep
     opts = pptx_prep.Options.load()
     if not opts.font_map:
-        opts.font_map = fonts.load_settings()["overrides"]
+        opts.font_map = fonts.load_overrides()
     dst = pptx_prep.output_path(src, opts)
     try:
         rep = pptx_prep.prepare(src, dst, opts, log=lambda m: None)
     except (OSError, zipfile.BadZipFile, KeyError, ValueError) as exc:
         raise RuntimeError(f"PowerPoint konnte nicht aufbereitet werden ({exc})") from exc
-    changes = [{"from": f["name"], "to": f["replacement"], "count": f["count"]}
-               for f in rep.fonts if not f.get("installed") and f.get("replacement")]
+    changes = [{"from": m["name"], "to": m["replacement"], "slides": len(m["slides"])} for m in rep.missing]
     if changes:
         font_log.append((src.stem, changes))
     return dst
@@ -908,7 +907,6 @@ def make_playlist():
         # Ordner nur aus den gespeicherten Einstellungen, nicht aus dem Request
         settings = playlist.PlaylistSettings.from_dict({**settings.to_dict(), **data["settings"],
                                                         "silence_dir": settings.silence_dir})
-    fix_fonts = fonts.load_settings()["auto_replace"]
     font_log: list = []   # [(Datei, [{from, to, reason, count}])]
     with tempfile.TemporaryDirectory(prefix="ablaufplan-") as tmp:
         entries, notes = playlist.playlist_entries(rows, settings, {d.rel: d for d in docs},
@@ -916,7 +914,7 @@ def make_playlist():
         if not entries:
             return error("plan.noneSelected")
         bundle: dict = {}
-        doc = playlist.build_playlist(name, entries, root, bundle, settings.embed_songs, fix_fonts, font_log)
+        doc = playlist.build_playlist(name, entries, root, bundle, settings.embed_songs, True, font_log)
         body = playlist.to_proplaylist(doc, bundle)
         filename = f"{dl.safe_filename(name)}.proPlaylist"
         pptx = [e["pptx"] for e in entries if e.get("pptx")]
@@ -936,7 +934,10 @@ def make_playlist():
             notes.append(i18n.t("plan.pptxNote", count=len(pptx)))
     for doc_name, changes in font_log:
         for c in changes:
-            notes.append(i18n.t("plan.fontReplaced", source=c["from"], target=c["to"], count=c["count"], doc=doc_name))
+            if "slides" in c:
+                notes.append(i18n.t("plan.fontMissing", source=c["from"], target=c["to"], count=c["slides"], doc=doc_name))
+            else:
+                notes.append(i18n.t("plan.fontReplaced", source=c["from"], target=c["to"], count=c["count"], doc=doc_name))
     resp = send_file(io.BytesIO(body), mimetype="application/octet-stream", as_attachment=True,
                      download_name=filename)
     resp.headers["X-Playlist-Items"] = str(len(entries))
@@ -947,119 +948,51 @@ def make_playlist():
 # ------------------------------------------------------------------------ Schriften
 
 
-def _fonts_json() -> dict:
-    fams = fonts.installed_families()
-    return {"installedCount": len(fams), "installed": fams, "settings": fonts.load_settings()}
-
-
-@app.get("/api/fonts")
-def fonts_info():
-    """Installierte Schriften + Einstellungen (automatisch ersetzen, eigene Zuordnungen)."""
-    return jsonify(_fonts_json())
-
-
-@app.put("/api/fonts/settings")
-def fonts_settings():
-    """body: {auto_replace?: bool, overrides?: {fehlende Schrift: Ersatz}}"""
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return error("common.badRequest")
-    cur = fonts.load_settings()
-    if "auto_replace" in data:
-        if not isinstance(data["auto_replace"], bool):
-            return error("fonts.badAuto")
-        cur["auto_replace"] = data["auto_replace"]
-    if "overrides" in data:
-        if not isinstance(data["overrides"], dict) or not all(
-                isinstance(k, str) and isinstance(v, str) for k, v in data["overrides"].items()):
-            return error("fonts.badOverrides")
-        cur["overrides"] = data["overrides"]
-    fonts.save_settings(cur)
-    return jsonify(_fonts_json())
-
-
-@app.post("/api/fonts/scan")
-def fonts_scan():
-    """Verwendete Schriften in den Präsentationen der ProPresenter-Bibliothek (fehlende zuerst)."""
-    _, root, docs = _library()
-    return jsonify({"fonts": fonts.scan_library(root) if root else [], "files": len(docs)})
-
-
-@app.post("/api/fonts/fix")
-def fonts_fix():
-    """Fehlende Schriften in den Bibliotheksdateien ersetzen (Originale vorher nach BACKUP_DIR/schriften/<Zeit>/).
-    body: {fonts: [Name, …] | null} – nur diese fehlenden Schriften (null = alle)."""
-    data = request.get_json(silent=True) or {}
-    names = data.get("fonts")
-    if names is not None and (not isinstance(names, list) or not all(isinstance(n, str) for n in names)):
-        return error("fonts.badList")
-    _, root, _docs = _library()
-    if not root:
-        return error("pp.noShowFolder")
-    root_real = root.resolve()
-    mapping = fonts.load_settings()["overrides"]
-    wanted = {fonts.norm_family(n) for n in names} if names is not None else None
-    stamp = time.strftime("%Y-%m-%d_%H-%M-%S")
-    backup = BACKUP_DIR / "schriften" / stamp
-    changed, summary = 0, {}
-    for path in fonts.library_files_with(root, names):
-        try:
-            real = path.resolve()
-            real.relative_to(root_real)   # nie außerhalb des Arbeitsordners schreiben
-            raw = path.read_bytes()
-        except (OSError, ValueError):
-            continue
-        new, changes = fonts.fix_pro_bytes(raw, mapping, wanted)
-        if not changes:
-            continue
-        dest = backup / real.relative_to(root_real)
-        try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(real, dest)
-            real.write_bytes(new)
-        except OSError as exc:
-            return error("fonts.writeFailed", 500, name=path.name, error=exc)
-        changed += 1
-        for c in changes:
-            agg = summary.setdefault(c["from"], {**c, "count": 0})
-            agg["count"] += c["count"]
-    return jsonify({"changed": changed, "replacements": list(summary.values()),
-                    "backup": str(backup) if changed else ""})
-
-
-@app.post("/api/fonts/convert")
-def fonts_convert():
-    """Einzelne .pro/.pptx hochladen -> Datei mit ersetzten Schriften (Download, gleicher Name).
-    Header X-Font-Replacements: URL-codierte JSON-Liste [{from, to, reason, count}]."""
+@app.post("/api/fonts/install")
+def fonts_install():
+    """In einer .pptx eingebettete, auf diesem Computer fehlende Schriften installieren (nur auf Klick des Benutzers).
+    Formular: file, fonts (JSON-Liste der Familien). -> {installed: [Name, …]}"""
+    from songbridge.pptx_prep.embedded import EmbeddedFonts
+    from songbridge.pptx_prep.ooxml import Package
     f = request.files.get("file")
     if f is None or not f.filename:
         return error("upload.none")
-    name = Path(f.filename).name
-    ext = Path(name).suffix.lower()
-    if ext not in (".pro", ".pptx"):
-        return error("fonts.onlyProPptx")
-    mapping = fonts.load_settings()["overrides"]
-    if ext == ".pro":
-        body, changes = fonts.fix_pro_bytes(f.read(), mapping)
-    else:
-        with tempfile.TemporaryDirectory(prefix="schriften-") as tmp:
-            src, dst = Path(tmp) / "in.pptx", Path(tmp) / "out.pptx"
-            f.save(src)
-            try:
-                changes = fonts.fix_pptx(src, dst, mapping)
-            except (OSError, zipfile.BadZipFile):
-                return error("pptx.broken")
-            body = dst.read_bytes()
-    resp = send_file(io.BytesIO(body), mimetype="application/octet-stream", as_attachment=True, download_name=name)
-    resp.headers["X-Font-Replacements"] = quote(json.dumps(changes, ensure_ascii=False))
-    return resp
+    try:
+        names = json.loads(request.form.get("fonts") or "")
+    except ValueError:
+        names = None
+    if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+        return error("fonts.badList")
+    with tempfile.TemporaryDirectory(prefix="schriften-") as tmp:
+        src = Path(tmp) / "in.pptx"
+        f.save(src)
+        try:
+            embedded = EmbeddedFonts(Package.load(src))
+        except (zipfile.BadZipFile, KeyError):
+            return error("pptx.broken")
+    done = []
+    for name in names:
+        if fonts.is_installed(name):
+            continue
+        files = embedded.installable(name)
+        try:
+            for data in files:
+                fonts.install(data)
+        except OSError as exc:
+            return error("fonts.installFailed", 500, name=name, error=exc)
+        if files:
+            done.append(name)
+    if not done:
+        return error("fonts.notInstallable")
+    return jsonify({"installed": done})
 
 
 @app.post("/api/pptx/propresenter")
 def pptx_for_propresenter():
     """PowerPoint für den ProPresenter-Import vorbereiten (Hintergrund je Folie als ein Bild, Text bleibt
     bearbeitbar, fehlende Schriften ersetzt und eingepasst). Download: <Name>_propresenter.pptx.
-    Header X-Report: URL-codierter Bericht (Text, Deutsch)."""
+    Header X-Report: URL-codierter Bericht (Text, Deutsch); X-Missing-Fonts: URL-codiertes JSON
+    [{name, replacement, slides, installable}] der sichtbar ersetzten Schriften."""
     from songbridge import pptx_prep
     f = request.files.get("file")
     if f is None or not f.filename:
@@ -1069,7 +1002,7 @@ def pptx_for_propresenter():
         return error("pptx.onlyPptx")
     opts = pptx_prep.Options.load()
     if not opts.font_map:
-        opts.font_map = fonts.load_settings()["overrides"]
+        opts.font_map = fonts.load_overrides()
     with tempfile.TemporaryDirectory(prefix="propresenter-") as tmp:
         src = Path(tmp) / name
         f.save(src)
@@ -1084,6 +1017,8 @@ def pptx_for_propresenter():
     resp = send_file(io.BytesIO(body), mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation",
                      as_attachment=True, download_name=dst.name)
     resp.headers["X-Report"] = quote(rep.text())
+    resp.headers["X-Missing-Fonts"] = quote(json.dumps(
+        [{k: m[k] for k in ("name", "replacement", "slides", "installable")} for m in rep.missing], ensure_ascii=False))
     return resp
 
 
@@ -1244,7 +1179,7 @@ def _dupe_dirs(all_libraries: bool) -> list[tuple[str, Path]]:
 
 @app.get("/api/pp/duplicates")
 def pp_duplicates():
-    """Doppelte Präsentationen (gleicher Name ohne „(2)“/„Kopie“ oder gleicher Liedtext) inkl. Textvergleich."""
+    """Doppelte Präsentationen (gleicher Liedtext) und gleiche Namen mit anderem Text, jeweils mit Textvergleich."""
     dirs = _dupe_dirs(request.args.get("all") == "1")
     if not dirs:
         return jsonify({"error": "Keine ProPresenter-Lieder-Bibliothek gefunden – bitte unter Einstellungen den Ordner angeben.",

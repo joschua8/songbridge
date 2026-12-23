@@ -138,18 +138,20 @@ Export per Häkchen ab- oder anwählen.
 ## Duplikate in ProPresenter finden
 
 **Abgleich → Synchronisieren → ③ Duplikate** zeigt Lieder, die in der ProPresenter-Lieder-Bibliothek mehrfach vorhanden sind:
-gleicher Name (auch „Lied (2)“, „Lied - Kopie“, „Lied copy“) oder gleicher Liedtext unter anderem Namen. Mit
+Als Duplikat gilt nur **gleicher Liedtext**, egal unter welchem Namen. Haben zwei Dateien nur denselben Namen (auch
+„Lied (2)“, „Lied - Kopie“, „Lied copy“), aber anderen Text, stehen sie getrennt unter „Gleicher Name, anderer Text“. Mit
 „Alle Bibliotheken durchsuchen“ werden alle Bibliotheken einbezogen.
 
 Je Gruppe schlägt SongBridge eine Datei zum Behalten vor (grün „behalten“). Jede andere Datei wird **nebeneinander**
 damit verglichen, wie bei Git: links die Datei zum Behalten, rechts die Kopie. Verglichen wird Zeichen für Zeichen
 (auch Satzzeichen), dazu Folienaufteilung, Arrangement und Formatierung (Schriften, Größen, Farben, Kontur).
 Rot = nur links, grün = nur rechts, gelb = geändert (geänderte Wörter markiert). Jede Kopie ist markiert als
-**identisch** (gar kein Unterschied), **nur Formatierung/Aufbau anders** oder **Text anders**.
+**Identisch** (gar kein Unterschied), **Nur Gestaltung** (gleicher Text, andere Formatierung) oder **Gleicher Liedtext**
+(nur Titelfolie, Satzzeichen oder Zeilenfolge anders).
 „Gleiche Zeilen einklappen“ blendet unveränderte Zeilen aus.
 
-„Identische auswählen“ hakt nur Kopien ohne jeden Unterschied an, „Alle Duplikate auswählen“ alle Dateien außer den
-vorgeschlagenen; „… löschen“ muss zweimal geklickt werden. Gelöschte Präsentationen werden sofort aus dem Ordner der
+„Identische wählen“ hakt nur Kopien ohne jeden Unterschied an, „Alle Kopien wählen“ alle Duplikate außer den
+vorgeschlagenen. Dateien unter „Gleicher Name, anderer Text“ werden dabei nie angehakt, das geht nur einzeln. „… löschen“ muss zweimal geklickt werden. Gelöschte Präsentationen werden sofort aus dem Ordner der
 ProPresenter-Bibliothek entfernt; eine Sicherheitskopie bleibt in `backup/geloescht/` im Datenordner. Zeigt
 ProPresenter ein gelöschtes Lied noch an, ProPresenter einmal neu starten.
 
@@ -216,12 +218,11 @@ Unter **Werkzeuge → Medien & Schriften** gibt es Helfer, die du jederzeit selb
 | **PDF / PowerPoint → Bilder** | Datei hineinziehen → als ZIP mit Bildern oder direkt als ProPresenter-Präsentation (`.pro`). PowerPoint/Keynote brauchen LibreOffice. |
 | **Video von YouTube laden** | Adresse einfügen → Video oder nur Ton wird in den Ordner `Downloads` im SongBridge-Datenordner geladen. Nur Videos verwenden, für die ihr die Rechte habt. Ohne ffmpeg höchstens 720p. |
 | **PowerPoint für ProPresenter vorbereiten** | `.pptx` hineinziehen → `<Name>_propresenter.pptx` + Bericht. Siehe unten. |
-| **Schriften prüfen & ersetzen** | Zeigt, welche Schriften die ProPresenter-Bibliothek benutzt und welche auf diesem Computer fehlen – mit vorgeschlagener, möglichst ähnlicher Ersatzschrift (änderbar). „Fehlende in der Bibliothek ersetzen“ schreibt die Lieder um (vorher Sicherung unter `backup/schriften`). Einzelne `.pro`/`.pptx` lassen sich ebenfalls reparieren. |
 
-**Automatisch beim Playlist-Export** (Schalter in der Schriften-Karte, Standard: an): fehlende Schriften werden in
-mitgepackten Liedern, in `.pro`-Dateien am ChurchTools-Termin und in PowerPoint-Dateien vor dem Umwandeln ersetzt.
-Was ersetzt wurde, steht nach dem Download unter „Hinweise“. Unter macOS werden Lieder nicht mitgepackt – dort
-einmal „Fehlende in der Bibliothek ersetzen“ ausführen.
+**Schriften beim Playlist-Export:** Fehlende Schriften werden immer automatisch ersetzt, in mitgepackten Liedern, in
+`.pro`-Dateien am ChurchTools-Termin und in PowerPoint-Dateien vor dem Umwandeln. Was ersetzt wurde, steht nach dem
+Download unter „Hinweise“. Die Dateien in der ProPresenter-Bibliothek bleiben unverändert. Unter macOS werden Lieder
+nicht mitgepackt, dort werden ihre Schriften also nicht ersetzt.
 
 ## PowerPoint für ProPresenter vorbereiten
 
@@ -238,7 +239,15 @@ Kopie (das Original bleibt unverändert):
   Design-Schriften wie „+mj-lt“, Schemafarben), wird fest an die Folie geschrieben. „Text bei Überlauf verkleinern“
   wird in echte Schriftgrößen/Zeilenabstände umgerechnet.
 * **Schriften:** fehlende Schriften werden ersetzt (bevorzugt metrisch gleiche: Calibri → Carlito,
-  Cambria → Caladea, Arial → Arimo/Liberation Sans).
+  Cambria → Caladea, Arial → Arimo/Liberation Sans). Ist die fehlende Schrift in der PowerPoint eingebettet
+  (z. B. bei Canva), wird eine etwa gleich breite Ersatzschrift gesucht. Sieht der Ersatz anders aus, zeigt SongBridge
+  eine Warnung mit Schrift und Foliennummern, auch im Ablaufplan. ProPresenter selbst meldet das nicht. Für das
+  Original-Aussehen die Schrift installieren und die PowerPoint noch einmal vorbereiten. Steckt die Schrift vollständig
+  in der PowerPoint und ist sie dafür freigegeben, fragt SongBridge vor dem Herunterladen: **Schriften installieren
+  und herunterladen** oder **Ohne Installation herunterladen**. Am besten auf dem Rechner vorbereiten, auf dem ProPresenter läuft: SongBridge richtet sich nach dessen
+  Schriften.
+* **Umbrüche wie im Original:** Der Text soll nicht öfter umbrechen als in der PowerPoint und nie mitten im Wort. Das
+  Feld wird dafür etwas breiter, sonst die Schrift kleiner. Text in Gruppen wird dazu aus der Gruppe geholt.
 * **Text passt sicher ins Feld:** jeder Text wird ausgemessen und darf höchstens 85 % der Feldhöhe und 95 % der
   Breite brauchen (Reserve, weil ProPresenter etwas anders setzt). Sonst wird zuerst das Feld vergrößert (innerhalb
   der Folie), „kein Umbruch“ wird zu einem passend breiten Feld mit Umbruch, zu lange Wörter bekommen ein breiteres
@@ -252,11 +261,11 @@ Kopie (das Original bleibt unverändert):
 * **Text vom Folienmaster** (z. B. ein Motto oben rechts auf jeder Folie) wird als bearbeitbares Textfeld auf die
   Folie geholt und nicht ins Hintergrundbild gemalt.
 * **Bericht:** kurz gehalten. Oben „Bitte prüfen“ mit dem, was man auf den Folien sehen könnte (stark verkleinerte
-  Schrift, Ersatzschriften ohne bekannte Entsprechung, Grafik jetzt hinter Text …), darunter eine knappe Liste, was
+  Schrift, sichtbar ersetzte Schriften, Grafik jetzt hinter Text …), darunter eine knappe Liste, was
   automatisch erledigt wurde.
 
 **Gerendert** wird unter Windows mit PowerPoint (am originalgetreuesten, PowerPoint muss installiert sein), sonst
-mit einem eingebauten Python-Renderer. Was der nicht kann (z. B. reine SVG-Grafiken), bleibt als eigenes Element
+mit einem eingebauten Python-Renderer. Was der nicht kann (z. B. EMF-Vektorgrafiken), bleibt als eigenes Element
 erhalten und steht im Bericht.
 
 Für Fortgeschrittene geht das auch auf der Kommandozeile (im Quellcode-Ordner):
@@ -268,5 +277,5 @@ python -m songbridge.pptx_prep Datei.pptx --font-dir ~/ProPresenter-Schriften   
 ```
 
 Einstellungen (optional) in `pptx_propresenter.json` im SongBridge-Datenordner, Beispiel:
-[`docs/pptx_propresenter.example.json`](pptx_propresenter.example.json). Eigene Schriftzuordnungen aus der
-Schriften-Karte gelten hier ebenfalls.
+[`docs/pptx_propresenter.example.json`](pptx_propresenter.example.json). Eigene Schriftzuordnungen aus
+`font_settings.json` (`{"overrides": {"Fehlende Schrift": "Ersatz"}}`) gelten hier ebenfalls.

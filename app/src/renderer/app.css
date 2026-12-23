@@ -205,12 +205,6 @@ a { color: var(--accent-text); }
 .kv > :nth-child(odd) { color: var(--ink-subtle); }
 .path-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs); align-items: end; }
 .mrule { display: grid; grid-template-columns: 1.2fr 1fr 1fr 40px; gap: var(--space-xs); align-items: center; }
-.font-table { width: 100%; border-collapse: collapse; font: var(--text-body-sm); }
-.font-table th, .font-table td { text-align: left; padding: var(--space-xs); border-bottom: 1px solid var(--hairline); vertical-align: middle; }
-.font-table th { color: var(--ink-subtle); font: var(--text-caption); }
-.font-table .ui-select { min-height: 32px; }
-.font-table-wrap { max-height: 420px; overflow: auto; border: 1px solid var(--hairline); border-radius: var(--radius-md); }
-.font-prev { margin-left: var(--space-xs); color: var(--ink-muted); }
 .report { white-space: pre-wrap; font: var(--text-mono); font-size: 12px; margin: var(--space-xs) 0 0; }
 details > summary { cursor: pointer; }
 

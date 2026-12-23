@@ -1,8 +1,8 @@
 # SongBridge desktop app (Electron + Python backend) for Windows and macOS (Apple Silicon).
 #
-#   pull request to develop/master  -> check (tests, typecheck, lint) only
-#   push to develop                  -> check, build, smoke test; installers as artifacts under "Actions"
-#   push/merge to master             -> check, build, smoke test, GitHub Release (the app updates itself from it)
+#   pull request to develop/master  -> check (tests, typecheck, lint) and e2e only
+#   push to develop                  -> check, e2e, build, smoke test; installers as artifacts under "Actions"
+#   push/merge to master             -> check, e2e, build, smoke test, GitHub Release (the app updates itself from it)
 #   manual run with "prerelease"     -> like master, but published as a pre-release (test channel for updates:
 #                                       start the app with SONGBRIDGE_UPDATE_PRERELEASE=1 to see it)
 #
@@ -59,6 +59,35 @@ jobs:
           npm run lint
           npm test
 
+  # The real app (Electron + Python backend) against a fake ChurchTools, see docs/TESTS.md
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt python-pptx
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: End-to-end tests
+        working-directory: app
+        env:
+          SONGBRIDGE_PYTHON: python
+        run: |
+          npm ci
+          npx install-electron
+          xvfb-run -a npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report
+          path: app/playwright-report
+
   version:
     runs-on: ubuntu-latest
     outputs:
@@ -74,7 +103,7 @@ jobs:
 
   build:
     if: github.event_name != 'pull_request'
-    needs: [check, version]
+    needs: [check, e2e, version]
     strategy:
       fail-fast: false
       matrix:

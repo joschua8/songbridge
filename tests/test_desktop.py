@@ -54,6 +54,16 @@ def test_preflight_from_app(client):
     assert desktop.TOKEN_HEADER in resp.headers["Access-Control-Allow-Headers"]
 
 
+def test_dev_origin_only_with_env(client, monkeypatch):
+    dev = "http://localhost:5173"
+    assert client.options("/api/config", headers={"Origin": dev}).status_code == 403
+    monkeypatch.setenv(desktop.DEV_ORIGIN_ENV, dev)
+    assert client.options("/api/config", headers={"Origin": dev}).status_code == 204
+    resp = client.get("/api/config", headers={desktop.TOKEN_HEADER: TOKEN, "Origin": dev})
+    assert resp.headers["Access-Control-Allow-Origin"] == dev
+    assert client.get("/api/config", headers={"Origin": dev}).status_code == 403
+
+
 def test_no_cookie_or_query_login(client):
     assert client.get(f"/?token={TOKEN}").status_code == 403
     client.set_cookie("songbridge_token", TOKEN)
@@ -63,7 +73,8 @@ def test_no_cookie_or_query_login(client):
 def test_exposes_result_headers(client):
     resp = client.get("/api/config", headers={desktop.TOKEN_HEADER: TOKEN, "Origin": desktop.APP_ORIGIN})
     exposed = resp.headers["Access-Control-Expose-Headers"]
-    for h in ("Content-Disposition", "X-Export-Failed", "X-Playlist-Notes", "X-Playlist-Items", "X-Report"):
+    for h in ("Content-Disposition", "X-Export-Failed", "X-Playlist-Notes", "X-Playlist-Items", "X-Report",
+              "X-Missing-Fonts"):
         assert h in exposed
 
 

@@ -26,21 +26,13 @@ SETTINGS_FILE = paths.DATA_DIR / "font_settings.json"
 
 # ----------------------------------------------------------------------------- Einstellungen
 
-_DEFAULTS = {"auto_replace": True, "overrides": {}}
-
-
-def load_settings() -> dict:
-    """{"auto_replace": bool, "overrides": {fehlende Schrift: Ersatz}} – fehlende/kaputte Datei -> Standard."""
-    out = {"auto_replace": True, "overrides": {}}
+def load_overrides() -> dict[str, str]:
+    """Eigene Zuordnungen {fehlende Schrift: Ersatz} aus font_settings.json – fehlende/kaputte Datei -> leer."""
     try:
         raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return out
-    if isinstance(raw, dict):
-        if isinstance(raw.get("auto_replace"), bool):
-            out["auto_replace"] = raw["auto_replace"]
-        out["overrides"] = _clean_overrides(raw.get("overrides"))
-    return out
+        return {}
+    return _clean_overrides(raw.get("overrides")) if isinstance(raw, dict) else {}
 
 
 def _clean_overrides(value) -> dict[str, str]:
@@ -48,14 +40,6 @@ def _clean_overrides(value) -> dict[str, str]:
         return {}
     return {" ".join(str(k).split()): " ".join(str(v).split()) for k, v in value.items()
             if isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip()}
-
-
-def save_settings(settings: dict) -> dict:
-    data = {"auto_replace": bool(settings.get("auto_replace", True)),
-            "overrides": _clean_overrides(settings.get("overrides"))}
-    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    return data
 
 
 # ----------------------------------------------------------------------------- Namen
@@ -459,6 +443,18 @@ _TABLE: dict[str, tuple[str, list[str]]] = {
 }
 _TABLE_NORM = {_norm(k): v for k, v in _TABLE.items()}
 
+# Paare mit denselben Zeichenbreiten: Umbruch und Aussehen bleiben (praktisch) gleich
+_SAME_METRICS = {_norm(k): {_norm(x) for x in v} for k, v in {
+    "Calibri": ["Carlito"], "Cambria": ["Caladea"], "Georgia": ["Gelasio"],
+    "Arial": ["Arimo", "Liberation Sans", "Helvetica"], "Helvetica": ["Arial", "Arimo", "Liberation Sans"],
+    "Arial Narrow": ["Liberation Sans Narrow"], "Times New Roman": ["Tinos", "Liberation Serif", "Times"],
+    "Courier New": ["Cousine", "Liberation Mono", "Courier"]}.items()}
+
+
+def same_metrics(missing: str, replacement: str) -> bool:
+    return _norm(replacement) in _SAME_METRICS.get(norm_family(missing), ())
+
+
 _CLASS_DEFAULTS = {
     "sans": ["Arial", "Helvetica Neue", "Segoe UI", "Helvetica", "Liberation Sans", "DejaVu Sans", "Noto Sans"],
     "serif": ["Georgia", "Times New Roman", "Times", "Liberation Serif", "DejaVu Serif", "Noto Serif"],
@@ -518,7 +514,7 @@ def _best_replacement_for(name: str, installed: list[dict], overrides: dict | No
         return fams.get(_norm(n))
 
     fam_name = strip_style(name) or name
-    ov = {_norm(k): v for k, v in {**load_settings()["overrides"], **(overrides or {})}.items()}
+    ov = {_norm(k): v for k, v in {**load_overrides(), **(overrides or {})}.items()}
     for key in (_norm(fam_name), _norm(name)):
         for cand in ([ov[key]] if isinstance(ov.get(key), str) else ov.get(key) or []):
             if have(cand):
@@ -564,11 +560,17 @@ def replacement_postscript(missing: str, family: str, installed: list[dict] | No
 class _Resolver:
     """Merkt sich je fehlende Schrift die Ersatzschrift (eine Suche je Name und Lauf)."""
 
-    def __init__(self, mapping: dict | None = None, only: set[str] | None = None):
-        self.only = only   # nur diese (normierten) Familien ersetzen; None = alle fehlenden
+    def __init__(self, mapping: dict | None = None):
         self.installed = installed_fonts()
-        self.overrides = {**load_settings()["overrides"], **(mapping or {})}
+        self.overrides = {**load_overrides(), **(mapping or {})}
         self._cache: dict[str, tuple[str, str] | None] = {}
+
+    def prefer(self, name: str, family: str, reason: str) -> None:
+        """Bessere Ersatzschrift für eine fehlende vormerken; eigene Zuordnungen und bekannte Entsprechungen gewinnen."""
+        fam = self.family_key(name)
+        if _norm(fam) in _TABLE_NORM or {_norm(fam), _norm(name)} & {_norm(k) for k in self.overrides}:
+            return
+        self._cache[_norm(fam)] = family, reason
 
     def family_key(self, name: str) -> str:
         return strip_style(name) or name
@@ -579,8 +581,6 @@ class _Resolver:
             return None
         fam = self.family_key(name)
         key = _norm(fam)
-        if self.only is not None and key not in self.only:
-            return None
         if key not in self._cache:
             self._cache[key] = best_replacement(fam, self.installed, self.overrides)
         rep, reason = self._cache[key]
@@ -704,14 +704,13 @@ def _report(use: _Usage) -> list[dict]:
             for i in use.items.values() if not i["installed"]]
 
 
-def fix_pro_bytes(data: bytes, mapping: dict | None = None, only: set[str] | None = None) -> tuple[bytes, list[dict]]:
-    """ProPresenter-7-Präsentation: fehlende Schriften ersetzen -> (Bytes, [{from, to, reason, count}]).
-    only: nur diese Familien (normiert mit fonts.norm_family) ersetzen."""
+def fix_pro_bytes(data: bytes, mapping: dict | None = None) -> tuple[bytes, list[dict]]:
+    """ProPresenter-7-Präsentation: fehlende Schriften ersetzen -> (Bytes, [{from, to, reason, count}])."""
     try:
         pres = _parse_pres(data)
     except Exception:
         return data, []
-    use = _Usage(_Resolver(mapping, only))
+    use = _Usage(_Resolver(mapping))
     try:
         changed = _walk(pres, use, True)
     except Exception:
@@ -755,63 +754,7 @@ def fix_pptx(path_in, path_out, mapping: dict | None = None) -> list[dict]:
     return _report(use)
 
 
-# ----------------------------------------------------------------------------- Bibliothek
-
-_usage_cache: dict[str, tuple[float, int, tuple, dict[str, dict]]] = {}
-
-
-def _file_usage(path: Path, resolver: _Resolver) -> dict[str, dict]:
-    """Schriften einer .pro-Datei (zwischengespeichert nach Änderungszeit, Schriftenliste und Ersatz-Einstellungen)."""
-    try:
-        st = path.stat()
-    except OSError:
-        return {}
-    key = str(path)
-    gen = (id(_cache), json.dumps(resolver.overrides, sort_keys=True))
-    hit = _usage_cache.get(key)
-    if hit and hit[:3] == (st.st_mtime, st.st_size, gen):
-        return hit[3]
-    try:
-        use = _Usage(resolver)
-        _walk(_parse_pres(path.read_bytes()), use, False)
-        items = use.items
-    except Exception:
-        items = {}
-    _usage_cache[key] = (st.st_mtime, st.st_size, gen, items)
-    return items
-
-
-def scan_library(root) -> list[dict]:
-    """Alle verwendeten Schriften der .pro-Dateien unter `root` (ProPresenter-Arbeitsordner).
-
-    -> [{name, installed, replacement, reason, count, docs: [erste 20 Namen]}], fehlende zuerst.
-    """
-    from songbridge.propresenter import playlist
-    resolver = _Resolver()
-    agg: dict[str, dict] = {}
-    for doc in playlist.scan_library(Path(root) if root else None):
-        path = Path(root) / doc.rel
-        for key, it in _file_usage(path, resolver).items():
-            a = agg.setdefault(key, {**it, "count": 0, "docs": []})
-            a["count"] += it["count"]
-            if len(a["docs"]) < 20 and doc.name not in a["docs"]:
-                a["docs"].append(doc.name)
-    return sorted(agg.values(), key=lambda i: (i["installed"], -i["count"], i["name"].casefold()))
-
-
-def library_files_with(root, names: list[str] | None) -> list[Path]:
-    """.pro-Dateien der Bibliothek, die (eine der) fehlenden Schriften `names` verwenden (None = alle fehlenden)."""
-    from songbridge.propresenter import playlist
-    resolver = _Resolver()
-    wanted = {norm_family(n) for n in names} if names is not None else None
-    out = []
-    for doc in playlist.scan_library(Path(root) if root else None):
-        path = Path(root) / doc.rel
-        for key, it in _file_usage(path, resolver).items():
-            if not it["installed"] and (wanted is None or key in wanted):
-                out.append(path)
-                break
-    return out
+# ----------------------------------------------------------------------------- Schriftdateien
 
 
 def font_file(family: str, weight: int = 400, italic: bool = False) -> tuple[str, int] | None:
@@ -825,3 +768,118 @@ def font_file(family: str, weight: int = 400, italic: bool = False) -> tuple[str
         return None
     best = min(faces, key=lambda r: (abs(r["weight"] - weight) + (0 if r["italic"] == italic else 1000), r["style"]))
     return best["file"], int(best.get("index", 0))
+
+
+def exact_face(name: str, bold: bool = False, italic: bool = False) -> str | None:
+    """Name eines wirklich installierten Schnitts, der dem gewünschten am nächsten kommt; None, wenn die Familie fehlt.
+
+    ProPresenter sucht den genauen Namen: Ist von „Barlow Condensed Medium“ nur der fette Schnitt installiert, meldet
+    es eine fehlende Schrift, obwohl die Familie da ist."""
+    fam = _family_lookup(name)
+    if not fam:
+        return None
+    assert _index is not None and _fam_index is not None
+    if _norm(name) in _index:
+        return name
+    want = max(_style_of(name)[0], 700 if bold else 0)
+    face = min(_fam_index[_norm(fam)], key=lambda r: (abs(r["weight"] - want) + (0 if r["italic"] == italic else 1000)))
+    return fam if face["weight"] == 400 or not face["full"] else face["full"]
+
+
+# ----------------------------------------------------------------------------- Installieren
+
+_NEEDED_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ÄÖÜäöüß.,:;!?-()"
+
+
+def _table(data: bytes, tag: str) -> bytes:
+    off, ln = _read_tables(io.BytesIO(data), 0).get(tag, (0, 0))
+    return data[off:off + ln]
+
+
+def _characters(data: bytes) -> set[int]:
+    """Zeichen, die eine Schriftdatei wirklich enthält (cmap-Formate 4 und 12)."""
+    cmap = _table(data, "cmap")
+    out: set[int] = set()
+    for i in range(struct.unpack_from(">H", cmap, 2)[0]):
+        platform, _enc, off = struct.unpack_from(">HHI", cmap, 4 + 8 * i)
+        fmt = struct.unpack_from(">H", cmap, off)[0]
+        if platform not in (0, 3):
+            continue
+        if fmt == 12:
+            for g in range(min(struct.unpack_from(">I", cmap, off + 12)[0], 10_000)):
+                first, last, glyph = struct.unpack_from(">III", cmap, off + 16 + 12 * g)
+                out.update(c for c in range(first, min(last, 0xFFFF) + 1) if glyph + c - first)
+        elif fmt == 4:
+            n = struct.unpack_from(">H", cmap, off + 6)[0] // 2
+            ends, starts = off + 14, off + 16 + 2 * n
+            for s in range(n):
+                end, start = (struct.unpack_from(">H", cmap, p + 2 * s)[0] for p in (ends, starts))
+                delta = struct.unpack_from(">H", cmap, starts + 2 * n + 2 * s)[0]
+                pos = starts + 4 * n + 2 * s
+                rng = struct.unpack_from(">H", cmap, pos)[0]
+                for c in range(start, min(end, 0xFFFE) + 1):
+                    glyph = c
+                    if rng:
+                        glyph = struct.unpack_from(">H", cmap, pos + rng + 2 * (c - start))[0]
+                        if not glyph:
+                            continue
+                    if (glyph + delta) & 0xFFFF:
+                        out.add(c)
+    return out
+
+
+def installable(data: bytes) -> dict | None:
+    """Angaben zu einer Schriftdatei, wenn man sie sinnvoll installieren kann, sonst None: Der Hersteller erlaubt es
+    (OS/2 fsType „installable“) und sie ist vollständig – viele Programme betten nur die benutzten Zeichen ein."""
+    try:
+        rec = _parse_font(io.BytesIO(data), 0)
+        os2 = _table(data, "OS/2")
+        if not rec or len(os2) < 10 or struct.unpack_from(">H", os2, 8)[0] & 0x000F:
+            return None
+        return rec if {ord(c) for c in _NEEDED_CHARS} <= _characters(data) else None
+    except (struct.error, ValueError):
+        return None
+
+
+def user_font_dir() -> Path:
+    """Schriftordner des angemeldeten Benutzers (kein Administrator nötig)."""
+    home = Path.home()
+    if sys.platform == "darwin":
+        return home / "Library" / "Fonts"
+    if sys.platform.startswith("win"):
+        return Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local") / "Microsoft" / "Windows" / "Fonts"
+    return home / ".local" / "share" / "fonts"
+
+
+def install(data: bytes) -> str:
+    """Schrift für den angemeldeten Benutzer installieren. -> Familienname. ValueError, wenn nicht erlaubt/unvollständig,
+    OSError, wenn das Schreiben scheitert. Vorhandene Dateien werden nie überschrieben."""
+    rec = installable(data)
+    if rec is None:
+        raise ValueError("Schrift nicht installierbar")
+    base = re.sub(r"[^A-Za-z0-9_-]+", "", (rec["postscript"] or [rec["full"] or rec["family"]])[0]) or "Schrift"
+    ext = ".otf" if data[:4] == b"OTTO" else ".ttf"
+    folder = user_font_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    path, n = folder / (base + ext), 2
+    while path.exists() and path.read_bytes() != data:
+        path, n = folder / f"{base}-{n}{ext}", n + 1
+    if not path.exists():
+        path.write_bytes(data)
+    if sys.platform.startswith("win"):
+        _register_windows(path, rec, ext)
+    installed_fonts(refresh=True)
+    return rec["family"]
+
+
+def _register_windows(path: Path, rec: dict, ext: str) -> None:
+    """Windows kennt Benutzerschriften erst nach einem Eintrag in der Registry; laufende Programme werden informiert."""
+    import ctypes
+    import winreg
+    kind = "OpenType" if ext == ".otf" else "TrueType"
+    title = rec["full"] or f"{rec['family']} {rec['style']}"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Fonts") as key:
+        winreg.SetValueEx(key, f"{title} ({kind})", 0, winreg.REG_SZ, str(path))
+    ctypes.windll.gdi32.AddFontResourceW(str(path))
+    # WM_FONTCHANGE an alle Fenster, höchstens 1 s je Fenster warten
+    ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001D, 0, 0, 0x0002, 1000, None)
