@@ -207,7 +207,7 @@ def check_file(src: Path, name: str, dst: Path, images: Path, engine: str) -> Ch
     try:
         opts = pptx_prep.Options.load()
         if not opts.font_map:
-            opts.font_map = fonts.load_settings()["overrides"]
+            opts.font_map = fonts.load_overrides()
         dst.parent.mkdir(parents=True, exist_ok=True)
         rep = pptx_prep.prepare(src, dst, opts, log=lambda m: None)
     except Exception as exc:  # noqa: BLE001 – ein Absturz ist hier ein Prüfergebnis

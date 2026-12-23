@@ -26,21 +26,13 @@ SETTINGS_FILE = paths.DATA_DIR / "font_settings.json"
 
 # ----------------------------------------------------------------------------- Einstellungen
 
-_DEFAULTS = {"auto_replace": True, "overrides": {}}
-
-
-def load_settings() -> dict:
-    """{"auto_replace": bool, "overrides": {fehlende Schrift: Ersatz}} – fehlende/kaputte Datei -> Standard."""
-    out = {"auto_replace": True, "overrides": {}}
+def load_overrides() -> dict[str, str]:
+    """Eigene Zuordnungen {fehlende Schrift: Ersatz} aus font_settings.json – fehlende/kaputte Datei -> leer."""
     try:
         raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return out
-    if isinstance(raw, dict):
-        if isinstance(raw.get("auto_replace"), bool):
-            out["auto_replace"] = raw["auto_replace"]
-        out["overrides"] = _clean_overrides(raw.get("overrides"))
-    return out
+        return {}
+    return _clean_overrides(raw.get("overrides")) if isinstance(raw, dict) else {}
 
 
 def _clean_overrides(value) -> dict[str, str]:
@@ -48,14 +40,6 @@ def _clean_overrides(value) -> dict[str, str]:
         return {}
     return {" ".join(str(k).split()): " ".join(str(v).split()) for k, v in value.items()
             if isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip()}
-
-
-def save_settings(settings: dict) -> dict:
-    data = {"auto_replace": bool(settings.get("auto_replace", True)),
-            "overrides": _clean_overrides(settings.get("overrides"))}
-    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    return data
 
 
 # ----------------------------------------------------------------------------- Namen
@@ -530,7 +514,7 @@ def _best_replacement_for(name: str, installed: list[dict], overrides: dict | No
         return fams.get(_norm(n))
 
     fam_name = strip_style(name) or name
-    ov = {_norm(k): v for k, v in {**load_settings()["overrides"], **(overrides or {})}.items()}
+    ov = {_norm(k): v for k, v in {**load_overrides(), **(overrides or {})}.items()}
     for key in (_norm(fam_name), _norm(name)):
         for cand in ([ov[key]] if isinstance(ov.get(key), str) else ov.get(key) or []):
             if have(cand):
@@ -576,10 +560,9 @@ def replacement_postscript(missing: str, family: str, installed: list[dict] | No
 class _Resolver:
     """Merkt sich je fehlende Schrift die Ersatzschrift (eine Suche je Name und Lauf)."""
 
-    def __init__(self, mapping: dict | None = None, only: set[str] | None = None):
-        self.only = only   # nur diese (normierten) Familien ersetzen; None = alle fehlenden
+    def __init__(self, mapping: dict | None = None):
         self.installed = installed_fonts()
-        self.overrides = {**load_settings()["overrides"], **(mapping or {})}
+        self.overrides = {**load_overrides(), **(mapping or {})}
         self._cache: dict[str, tuple[str, str] | None] = {}
 
     def prefer(self, name: str, family: str, reason: str) -> None:
@@ -598,8 +581,6 @@ class _Resolver:
             return None
         fam = self.family_key(name)
         key = _norm(fam)
-        if self.only is not None and key not in self.only:
-            return None
         if key not in self._cache:
             self._cache[key] = best_replacement(fam, self.installed, self.overrides)
         rep, reason = self._cache[key]
@@ -723,14 +704,13 @@ def _report(use: _Usage) -> list[dict]:
             for i in use.items.values() if not i["installed"]]
 
 
-def fix_pro_bytes(data: bytes, mapping: dict | None = None, only: set[str] | None = None) -> tuple[bytes, list[dict]]:
-    """ProPresenter-7-Präsentation: fehlende Schriften ersetzen -> (Bytes, [{from, to, reason, count}]).
-    only: nur diese Familien (normiert mit fonts.norm_family) ersetzen."""
+def fix_pro_bytes(data: bytes, mapping: dict | None = None) -> tuple[bytes, list[dict]]:
+    """ProPresenter-7-Präsentation: fehlende Schriften ersetzen -> (Bytes, [{from, to, reason, count}])."""
     try:
         pres = _parse_pres(data)
     except Exception:
         return data, []
-    use = _Usage(_Resolver(mapping, only))
+    use = _Usage(_Resolver(mapping))
     try:
         changed = _walk(pres, use, True)
     except Exception:
@@ -774,63 +754,7 @@ def fix_pptx(path_in, path_out, mapping: dict | None = None) -> list[dict]:
     return _report(use)
 
 
-# ----------------------------------------------------------------------------- Bibliothek
-
-_usage_cache: dict[str, tuple[float, int, tuple, dict[str, dict]]] = {}
-
-
-def _file_usage(path: Path, resolver: _Resolver) -> dict[str, dict]:
-    """Schriften einer .pro-Datei (zwischengespeichert nach Änderungszeit, Schriftenliste und Ersatz-Einstellungen)."""
-    try:
-        st = path.stat()
-    except OSError:
-        return {}
-    key = str(path)
-    gen = (id(_cache), json.dumps(resolver.overrides, sort_keys=True))
-    hit = _usage_cache.get(key)
-    if hit and hit[:3] == (st.st_mtime, st.st_size, gen):
-        return hit[3]
-    try:
-        use = _Usage(resolver)
-        _walk(_parse_pres(path.read_bytes()), use, False)
-        items = use.items
-    except Exception:
-        items = {}
-    _usage_cache[key] = (st.st_mtime, st.st_size, gen, items)
-    return items
-
-
-def scan_library(root) -> list[dict]:
-    """Alle verwendeten Schriften der .pro-Dateien unter `root` (ProPresenter-Arbeitsordner).
-
-    -> [{name, installed, replacement, reason, count, docs: [erste 20 Namen]}], fehlende zuerst.
-    """
-    from songbridge.propresenter import playlist
-    resolver = _Resolver()
-    agg: dict[str, dict] = {}
-    for doc in playlist.scan_library(Path(root) if root else None):
-        path = Path(root) / doc.rel
-        for key, it in _file_usage(path, resolver).items():
-            a = agg.setdefault(key, {**it, "count": 0, "docs": []})
-            a["count"] += it["count"]
-            if len(a["docs"]) < 20 and doc.name not in a["docs"]:
-                a["docs"].append(doc.name)
-    return sorted(agg.values(), key=lambda i: (i["installed"], -i["count"], i["name"].casefold()))
-
-
-def library_files_with(root, names: list[str] | None) -> list[Path]:
-    """.pro-Dateien der Bibliothek, die (eine der) fehlenden Schriften `names` verwenden (None = alle fehlenden)."""
-    from songbridge.propresenter import playlist
-    resolver = _Resolver()
-    wanted = {norm_family(n) for n in names} if names is not None else None
-    out = []
-    for doc in playlist.scan_library(Path(root) if root else None):
-        path = Path(root) / doc.rel
-        for key, it in _file_usage(path, resolver).items():
-            if not it["installed"] and (wanted is None or key in wanted):
-                out.append(path)
-                break
-    return out
+# ----------------------------------------------------------------------------- Schriftdateien
 
 
 def font_file(family: str, weight: int = 400, italic: bool = False) -> tuple[str, int] | None:
