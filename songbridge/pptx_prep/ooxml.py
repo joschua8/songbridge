@@ -22,6 +22,7 @@ NS = {
     "p14": "http://schemas.microsoft.com/office/powerpoint/2010/main",
     "mc": "http://schemas.openxmlformats.org/markup-compatibility/2006",
 }
+SVG_NS = "http://schemas.microsoft.com/office/drawing/2016/SVG/main"      # a:ext mit asvg:svgBlip
 REL_IMAGE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 REL_LAYOUT = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout"
 REL_MASTER = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster"
