@@ -535,7 +535,7 @@
       "s": {
         "groups": "Gruppen",
         "identical": "Identisch",
-        "text": "Anderer Text",
+        "text": "Gleicher Name, anderer Text",
         "extra": "Zusätzliche Dateien"
       },
       "onlyDiff": "Nur Unterschiede zeigen",
@@ -552,7 +552,14 @@
       "identicalHint": "Zeichen für Zeichen gleich",
       "layout": "Nur Gestaltung",
       "layoutHint": "Gleicher Text, andere Formatierung",
+      "minor": "Gleicher Liedtext",
+      "minorHint": "Nur Titelfolie, Satzzeichen oder Zeilenfolge unterscheiden sich",
       "text": "Anderer Text",
+      "kind": {
+        "duplicate": "Duplikate",
+        "name": "Gleicher Name, anderer Text."
+      },
+      "nameHint": "Das sind keine Duplikate, sondern verschiedene Lieder oder Fassungen. Prüfe sie einzeln, die Sammelauswahl lässt sie aus.",
       "showAnyway": "Zeichen für Zeichen identisch, Vergleich trotzdem zeigen",
       "slides": "Folien",
       "arrangement": "Reihenfolge",

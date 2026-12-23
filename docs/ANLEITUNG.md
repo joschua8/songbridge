@@ -138,18 +138,20 @@ Export per Häkchen ab- oder anwählen.
 ## Duplikate in ProPresenter finden
 
 **Abgleich → Synchronisieren → ③ Duplikate** zeigt Lieder, die in der ProPresenter-Lieder-Bibliothek mehrfach vorhanden sind:
-gleicher Name (auch „Lied (2)“, „Lied - Kopie“, „Lied copy“) oder gleicher Liedtext unter anderem Namen. Mit
+Als Duplikat gilt nur **gleicher Liedtext**, egal unter welchem Namen. Haben zwei Dateien nur denselben Namen (auch
+„Lied (2)“, „Lied - Kopie“, „Lied copy“), aber anderen Text, stehen sie getrennt unter „Gleicher Name, anderer Text“. Mit
 „Alle Bibliotheken durchsuchen“ werden alle Bibliotheken einbezogen.
 
 Je Gruppe schlägt SongBridge eine Datei zum Behalten vor (grün „behalten“). Jede andere Datei wird **nebeneinander**
 damit verglichen, wie bei Git: links die Datei zum Behalten, rechts die Kopie. Verglichen wird Zeichen für Zeichen
 (auch Satzzeichen), dazu Folienaufteilung, Arrangement und Formatierung (Schriften, Größen, Farben, Kontur).
 Rot = nur links, grün = nur rechts, gelb = geändert (geänderte Wörter markiert). Jede Kopie ist markiert als
-**identisch** (gar kein Unterschied), **nur Formatierung/Aufbau anders** oder **Text anders**.
+**Identisch** (gar kein Unterschied), **Nur Gestaltung** (gleicher Text, andere Formatierung) oder **Gleicher Liedtext**
+(nur Titelfolie, Satzzeichen oder Zeilenfolge anders).
 „Gleiche Zeilen einklappen“ blendet unveränderte Zeilen aus.
 
-„Identische auswählen“ hakt nur Kopien ohne jeden Unterschied an, „Alle Duplikate auswählen“ alle Dateien außer den
-vorgeschlagenen; „… löschen“ muss zweimal geklickt werden. Gelöschte Präsentationen werden sofort aus dem Ordner der
+„Identische wählen“ hakt nur Kopien ohne jeden Unterschied an, „Alle Kopien wählen“ alle Duplikate außer den
+vorgeschlagenen. Dateien unter „Gleicher Name, anderer Text“ werden dabei nie angehakt, das geht nur einzeln. „… löschen“ muss zweimal geklickt werden. Gelöschte Präsentationen werden sofort aus dem Ordner der
 ProPresenter-Bibliothek entfernt; eine Sicherheitskopie bleibt in `backup/geloescht/` im Datenordner. Zeigt
 ProPresenter ein gelöschtes Lied noch an, ProPresenter einmal neu starten.
 
