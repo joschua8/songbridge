@@ -60,6 +60,9 @@ def format_report(r) -> str:
     inside = [f"„{f['name']}“" for f in r.missing if f.get("installable")]
     if inside:
         check.append(f"In der PowerPoint enthalten und in SongBridge per Knopf installierbar: {', '.join(inside)}.")
+    for (old, new), slides in r.faces.items():
+        check.append(f"Schriftschnitt „{old}“ fehlt auf diesem Computer, stattdessen steht dort „{new}“ "
+                     f"({_slides(slides)}).")
     for line in r.general:
         check.append(line)
     not_fit = [(n, s.label) for s in r.slides for n, _f, ok in s.shrunk if not ok]

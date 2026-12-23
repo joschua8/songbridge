@@ -152,6 +152,9 @@ def original_layout(sp, paras: list[ParaInfo], text_w) -> Fit | None:
     return r if r.measurable and r.lines else None
 
 
+# Lage der ersten Grundlinie bei festem Zeilenabstand: PowerPoint setzt sie 0,2 × Schriftgröße über das Zeilenende,
+# ProPresenter immer 0,95 × Schriftgröße unter die Feldoberkante (an Screenshots aus ProPresenter ausgemessen)
+_PP_ASCENT, _FIXED_DESCENT = 0.95, 0.2
 _BASELINE = 0.8      # Lage der Grundlinie in der Zeile, von oben
 
 
@@ -192,6 +195,7 @@ def ensure_fits(sp, paras: list[ParaInfo], slide_size: tuple[int, int], min_scal
         return res
     SW, SH = slide_size
     rotated = bool(int_attr(xf, "rot"))
+    top_y = int_attr(off, "y")
     x, y, w, h = int_attr(off, "x"), int_attr(off, "y"), int_attr(ext, "cx"), int_attr(ext, "cy")
     if x >= SW or y >= SH or x + w <= 0 or y + h <= 0:
         return res                   # neben der Folie abgelegte Notizen bleiben dort
@@ -304,7 +308,16 @@ def ensure_fits(sp, paras: list[ParaInfo], slide_size: tuple[int, int], min_scal
     while not ok and scale - step >= min_scale - 1e-9:
         scale = round(scale - step, 4)
         r, ok = check(scale)
-    if keeps_baseline and r.lines == 1:
+    size = max((run.size for run in paras[0].runs if run.text.strip()), default=0.0)
+    if paras[0].ln_pts and size and not rotated and bp.get("anchor", "t") == "t":
+        base = top_y + (paras[0].ln_pts - _FIXED_DESCENT * size) * EMU_PER_PT
+        if keeps_baseline:
+            base = min(base, SH - 0.03 * size * EMU_PER_PT)       # nicht unter den Folienrand
+        y = max(0.0, base - _PP_ASCENT * size * scale * EMU_PER_PT)
+        if r.lines == 1:
+            # damit PowerPoint die Zeile an dieselbe Stelle setzt
+            _set_line_pts(paras[0], (_PP_ASCENT + _FIXED_DESCENT) * size)
+    elif keeps_baseline and r.lines == 1:
         y += max(0.0, full.height - r.height) * _BASELINE * EMU_PER_PT
     place(x, y, w, h)
     apply_scale(paras, scale)
@@ -314,6 +327,13 @@ def ensure_fits(sp, paras: list[ParaInfo], slide_size: tuple[int, int], min_scal
         if local(c) == "spAutoFit":
             bp.remove(c)
     return res
+
+
+def _set_line_pts(para: ParaInfo, value: float) -> None:
+    para.ln_pts = value
+    pts = find(para.ppr, "a:lnSpc/a:spcPts")
+    if pts is not None:
+        pts.set("val", str(round(value * 100)))
 
 
 def _drop_trailing_empty(paras: list[ParaInfo]) -> bool:
@@ -334,10 +354,7 @@ def apply_scale(paras: list[ParaInfo], scale: float) -> None:
         return
     for para in paras:
         if para.ln_pts is not None:          # fester Zeilenabstand muss mitschrumpfen
-            para.ln_pts *= scale
-            pts = find(para.ppr, "a:lnSpc/a:spcPts")
-            if pts is not None:
-                pts.set("val", str(round(para.ln_pts * 100)))
+            _set_line_pts(para, para.ln_pts * scale)
         for run in para.runs:
             if run.rpr is not None and run.text != "\n":
                 run.size = max(1.0, round(run.size * scale * 2) / 2)

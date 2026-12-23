@@ -846,6 +846,22 @@ def font_file(family: str, weight: int = 400, italic: bool = False) -> tuple[str
     return best["file"], int(best.get("index", 0))
 
 
+def exact_face(name: str, bold: bool = False, italic: bool = False) -> str | None:
+    """Name eines wirklich installierten Schnitts, der dem gewünschten am nächsten kommt; None, wenn die Familie fehlt.
+
+    ProPresenter sucht den genauen Namen: Ist von „Barlow Condensed Medium“ nur der fette Schnitt installiert, meldet
+    es eine fehlende Schrift, obwohl die Familie da ist."""
+    fam = _family_lookup(name)
+    if not fam:
+        return None
+    assert _index is not None and _fam_index is not None
+    if _norm(name) in _index:
+        return name
+    want = max(_style_of(name)[0], 700 if bold else 0)
+    face = min(_fam_index[_norm(fam)], key=lambda r: (abs(r["weight"] - want) + (0 if r["italic"] == italic else 1000)))
+    return fam if face["weight"] == 400 or not face["full"] else face["full"]
+
+
 # ----------------------------------------------------------------------------- Installieren
 
 _NEEDED_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ÄÖÜäöüß.,:;!?-()"
