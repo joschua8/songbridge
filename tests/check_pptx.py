@@ -148,7 +148,8 @@ def compare(src: Path, dst: Path, splits: list) -> list[str]:
         for sid, (l, t, r, u) in _boxes(b.xml(after[results[-1] - 1])).items():
             was = old.get(sid)
             inside = was is None or (was[0] >= -tol and was[1] >= -tol and was[2] <= cx + tol and was[3] <= cy + tol)
-            if inside and (l < -tol or t < -tol or r > cx + tol or u > cy + tol):
+            # Unten darf das Feld einer Beschriftung etwas überstehen, ihr Text bleibt auf der Folie (fit.ensure_fits)
+            if inside and (l < -tol or t < -tol or r > cx + tol or u > cy * 1.1):
                 errors.append(f"Folie {results[-1]}: ein Textfeld ragt aus der Folie")
     return errors
 

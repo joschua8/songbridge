@@ -627,6 +627,11 @@ def svg_bitmap(data: bytes, size: tuple[float, float]) -> Image.Image | None:
     """SVG in der Größe zeichnen, in der es auf der Folie steht. Unlesbar -> None."""
     try:
         import resvg_py
+    except ImportError as exc:
+        # Nicht still weitermachen: ProPresenter zeigt die Grafik sonst gar nicht
+        raise RuntimeError("Für die SVG-Grafiken dieser PowerPoint fehlt das Python-Paket resvg-py. "
+                           "Bitte „pip install -r requirements.txt“ ausführen und SongBridge neu starten.") from exc
+    try:
         text = data.decode("utf-8-sig")
         fonts = {"skip_system_fonts": "<text" not in text}     # Schriften zu laden dauert, wird selten gebraucht
         im = Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_string=text, width=64, **fonts))))
@@ -634,7 +639,7 @@ def svg_bitmap(data: bytes, size: tuple[float, float]) -> Image.Image | None:
         w *= min(1, _SVG_MAX / max(w, w * im.height / im.width))
         im = Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_string=text, width=max(1, round(w)), **fonts))))
         return im.convert("RGBA")
-    except (ImportError, ValueError, OSError):
+    except (ValueError, OSError):
         return None
 
 

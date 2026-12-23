@@ -848,3 +848,13 @@ def test_svg_fill_without_png_is_drawn(tmp_path):
     im = Image.open(io.BytesIO(next(v for k, v in out.parts.items() if "hintergrund" in k))).convert("RGB")
     left, right = (im.getpixel((round(im.width * f), im.height // 2)) for f in (0.25, 0.75))
     assert left[0] > 240 and left[1] < 20 and min(right) > 240
+
+
+def test_missing_svg_package_is_reported(monkeypatch):
+    """Ohne resvg-py nicht still eine Datei bauen, in der Grafiken fehlen."""
+    import sys
+
+    from songbridge.pptx_prep.render import svg_bitmap
+    monkeypatch.setitem(sys.modules, "resvg_py", None)
+    with pytest.raises(RuntimeError, match="requirements.txt"):
+        svg_bitmap(b"<svg/>", (10, 10))
