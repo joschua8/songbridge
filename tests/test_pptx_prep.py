@@ -819,23 +819,32 @@ def test_photo_rotation_is_not_applied_twice(tmp_path):
     assert _near(got.getpixel((cx, cy + 150)), (0, 0, 255), 20)
 
 
-def test_shape_fill_uses_png_instead_of_svg(tmp_path):
-    """Canva füllt Formen mit PNG + SVG; für PowerPoint/LibreOffice als Renderer bleibt nur das PNG. Bilder behalten SVG."""
-    from songbridge.pptx_prep.ooxml import SVG_NS, Package
-    from songbridge.pptx_prep.process import _use_fallback_images
+def test_svg_fill_without_png_is_drawn(tmp_path):
+    """PowerPoint für Mac speichert SVG-Formfüllungen (Canva) ohne PNG daneben: trotzdem ins Hintergrundbild."""
+    import io
+
+    from PIL import Image
+
+    from songbridge.pptx_prep import Options, prepare
+    from songbridge.pptx_prep.ooxml import REL_IMAGE, SVG_NS, Package
 
     src = _deck(tmp_path, lambda prs: prs.slides.add_slide(prs.slide_layouts[6]))
     pkg = Package.load(src)
     slide = pkg.slides()[0]
-    a, r = NS["a"], NS["r"]
-    blip = (f'<a:blip xmlns:a="{a}" xmlns:r="{r}" r:embed="rId8"><a:extLst><a:ext uri="svg">'
-            f'<v:svgBlip xmlns:v="{SVG_NS}" r:embed="rId9"/></a:ext></a:extLst></a:blip>')
-    only_svg = blip.replace(' r:embed="rId8"', "")
-    tree = pkg.xml(slide).find(".//p:spTree", NS)
-    for xml in (f'<p:sp><p:spPr><a:blipFill>{blip}</a:blipFill></p:spPr></p:sp>',
-                f'<p:sp><p:spPr><a:blipFill>{only_svg}</a:blipFill></p:spPr></p:sp>',
-                f'<p:pic><p:blipFill>{blip}</p:blipFill><p:spPr/></p:pic>'):
-        tree.append(etree.fromstring(xml.replace(">", f' xmlns:p="{_P}" xmlns:a="{a}">', 1)))
-    _use_fallback_images(pkg, [slide])
-    svg = [el.find(f".//{{{SVG_NS}}}svgBlip") is not None for el in list(tree)[-3:]]
-    assert svg == [False, True, True]
+    pkg.add_part("ppt/media/image1.svg", b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10">'
+                                         b'<rect width="10" height="10" fill="#ff0000"/></svg>')
+    pkg.ensure_default_content_type("svg", "image/svg+xml")
+    rid = pkg.add_rel(slide, REL_IMAGE, "ppt/media/image1.svg")
+    pkg.xml(slide).find(".//p:spTree", NS).append(etree.fromstring(
+        f'<p:sp xmlns:p="{_P}" xmlns:a="{NS["a"]}" xmlns:r="{NS["r"]}"><p:nvSpPr><p:cNvPr id="9" name="Freeform 9"/>'
+        f'<p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="6858000"/></a:xfrm>'
+        f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:blipFill><a:blip><a:extLst>'
+        f'<a:ext uri="{{96DAC541-7B7A-43D3-8B79-37D633B846F1}}"><v:svgBlip xmlns:v="{SVG_NS}" r:embed="{rid}"/></a:ext>'
+        f'</a:extLst></a:blip><a:stretch><a:fillRect/></a:stretch></a:blipFill></p:spPr></p:sp>'))
+    pkg.save(src)
+    prepare(src, opts=Options(renderer="python"), log=lambda m: None)
+    out = Package.load(tmp_path / "Deck_propresenter.pptx")
+    assert "Freeform 9" not in etree.tostring(out.xml(out.slides()[0])).decode()
+    im = Image.open(io.BytesIO(next(v for k, v in out.parts.items() if "hintergrund" in k))).convert("RGB")
+    left, right = (im.getpixel((round(im.width * f), im.height // 2)) for f in (0.25, 0.75))
+    assert left[0] > 240 and left[1] < 20 and min(right) > 240

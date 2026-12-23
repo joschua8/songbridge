@@ -1,7 +1,7 @@
 """Reiner Python-Renderer (Pillow) für die Nicht-Text-Elemente einer Folie.
 
 Unterstützt: Folienhintergrund (Farbe, Verlauf, Bild, Theme-Stil) aus Folie/Layout/Master, Bilder inkl. Zuschnitt
-(a:srcRect, auch negativ) und Strecken (a:fillRect), Transparenz (alphaModFix), einfarbige Füllungen, lineare und
+(a:srcRect, auch negativ), SVG und Strecken (a:fillRect), Transparenz (alphaModFix), einfarbige Füllungen, lineare und
 runde Verläufe mit Transparenz, Rechtecke, abgerundete Rechtecke, Ellipsen, einfache Vielecke und freie Formen
 (custGeom), Linien, Umrisse, äußere Schatten, Drehung, Spiegelung (flipH/flipV), Gruppen und useBgFill.
 Was nicht unterstützt wird, landet in `warnings` (für den Bericht).
@@ -99,9 +99,11 @@ class Renderer:
             rid = blip.get(q("r:embed")) if blip is not None else None
             target = self.pkg.target(part, rid) if rid else None
             if not target:
+                # PowerPoint für Mac speichert SVG-Formfüllungen ohne das PNG daneben
                 svg = fill_el.find(".//{" + SVG_NS + "}svgBlip")
-                if svg is not None:
-                    return Fill("unsupported", note="SVG-Grafik ohne Ersatzbild")
+                rid = svg.get(q("r:embed")) if svg is not None else None
+                target = self.pkg.target(part, rid) if rid else None
+            if not target:
                 return Fill("unsupported", note="Bild ohne eingebettete Datei (verknüpft)")
             src = find(fill_el, "a:srcRect")
             fr = find(fill_el, "a:stretch/a:fillRect")
@@ -183,11 +185,14 @@ class Renderer:
         self.warn(f"Füllung „{fill.note}“ wird nicht unterstützt")
         return None
 
-    def load_image(self, name: str) -> Image.Image | None:
+    def load_image(self, name: str, size: tuple[float, float] = (0, 0)) -> Image.Image | None:
+        """size: so groß wird das ganze Bild gezeichnet (nur für Vektorgrafik wichtig)."""
         data = self.pkg.parts.get(name)
         if data is None:
             return None
         if name.lower().endswith(".emf") and (bitmap := emf_bitmap(data)) is not None:
+            return bitmap
+        if name.lower().endswith(".svg") and (bitmap := svg_bitmap(data, size)) is not None:
             return bitmap
         if name.lower().endswith((".emf", ".wmf", ".svg")):
             self.warn(f"Bildformat {name.rsplit('.', 1)[-1].upper()} wird im Python-Renderer nicht unterstützt")
@@ -200,7 +205,9 @@ class Renderer:
             return None
 
     def blip_image(self, fill: Fill, w: int, h: int) -> Image.Image | None:
-        im = self.load_image(fill.image or "")
+        (sl, st, sr, sb), (fl, ft, fr, fb) = fill.src_rect, fill.fill_rect
+        im = self.load_image(fill.image or "", (w * (1 - fl - fr) / max(0.01, 1 - sl - sr),
+                                                h * (1 - ft - fb) / max(0.01, 1 - st - sb)))
         if im is None:
             return None
         if fill.gray:
@@ -610,6 +617,24 @@ def emf_bitmap(data: bytes) -> Image.Image | None:
         head = b"BM" + struct.pack("<IHHI", 14 + len(bmi) + len(bits), 0, 0, 14 + len(bmi))
         return Image.open(io.BytesIO(head + bmi + bits)).convert("RGB").convert("RGBA")
     except (struct.error, OSError, ValueError):
+        return None
+
+
+_SVG_MAX = 4096
+
+
+def svg_bitmap(data: bytes, size: tuple[float, float]) -> Image.Image | None:
+    """SVG in der Größe zeichnen, in der es auf der Folie steht. Unlesbar -> None."""
+    try:
+        import resvg_py
+        text = data.decode("utf-8-sig")
+        fonts = {"skip_system_fonts": "<text" not in text}     # Schriften zu laden dauert, wird selten gebraucht
+        im = Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_string=text, width=64, **fonts))))
+        w = max(size[0], size[1] * im.width / im.height, 1)
+        w *= min(1, _SVG_MAX / max(w, w * im.height / im.width))
+        im = Image.open(io.BytesIO(bytes(resvg_py.svg_to_bytes(svg_string=text, width=max(1, round(w)), **fonts))))
+        return im.convert("RGBA")
+    except (ImportError, ValueError, OSError):
         return None
 
 

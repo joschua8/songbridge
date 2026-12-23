@@ -266,7 +266,7 @@ Kopie (das Original bleibt unverändert):
   automatisch erledigt wurde.
 
 **Gerendert** wird unter Windows mit PowerPoint (am originalgetreuesten, PowerPoint muss installiert sein), sonst
-mit einem eingebauten Python-Renderer. Was der nicht kann (z. B. reine SVG- oder EMF-Vektorgrafiken), bleibt als eigenes Element
+mit einem eingebauten Python-Renderer. Was der nicht kann (z. B. EMF-Vektorgrafiken), bleibt als eigenes Element
 erhalten und steht im Bericht.
 
 Für Fortgeschrittene geht das auch auf der Kommandozeile (im Quellcode-Ordner):
