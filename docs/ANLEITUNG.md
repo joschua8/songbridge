@@ -241,7 +241,10 @@ Kopie (das Original bleibt unverändert):
   Cambria → Caladea, Arial → Arimo/Liberation Sans). Ist die fehlende Schrift in der PowerPoint eingebettet
   (z. B. bei Canva), wird eine etwa gleich breite Ersatzschrift gesucht. Sieht der Ersatz anders aus, zeigt SongBridge
   eine Warnung mit Schrift und Foliennummern, auch im Ablaufplan. ProPresenter selbst meldet das nicht. Für das
-  Original-Aussehen die Schrift installieren und die PowerPoint noch einmal vorbereiten.
+  Original-Aussehen die Schrift installieren und die PowerPoint noch einmal vorbereiten. Steckt die Schrift vollständig
+  in der PowerPoint und ist sie dafür freigegeben, geht das mit **Aus der PowerPoint installieren** direkt in der
+  Warnung. Am besten auf dem Rechner vorbereiten, auf dem ProPresenter läuft: SongBridge richtet sich nach dessen
+  Schriften.
 * **Umbrüche wie im Original:** Der Text soll nicht öfter umbrechen als in der PowerPoint und nie mitten im Wort. Das
   Feld wird dafür etwas breiter, sonst die Schrift kleiner. Text in Gruppen wird dazu aus der Gruppe geholt.
 * **Text passt sicher ins Feld:** jeder Text wird ausgemessen und darf höchstens 85 % der Feldhöhe und 95 % der

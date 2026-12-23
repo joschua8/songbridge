@@ -29,6 +29,8 @@
   "fonts.badAuto": "“auto_replace” must be true or false.",
   "fonts.badList": "“fonts” must be a list of font names or null.",
   "fonts.badOverrides": "“overrides” must map font names.",
+  "fonts.installFailed": "Font “{name}” could not be installed: {error}",
+  "fonts.notInstallable": "This file contains no font that can be installed.",
   "fonts.onlyProPptx": "Only .pro and .pptx files are supported.",
   "fonts.writeFailed": "“{name}” could not be written: {error}",
   "ft.bilingualReason": "The lines alternate: {first} (original) / {second} (translation), {hits} of {pairs} line pairs are clear.",

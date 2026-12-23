@@ -98,7 +98,7 @@ class Report:
     renderer: str = ""
     renderer_note: str = ""
     fonts: list[dict] = field(default_factory=list)
-    missing: list[dict] = field(default_factory=list)   # sichtbar ersetzte Schriften: {name, replacement, slides, embedded}
+    missing: list[dict] = field(default_factory=list)   # sichtbar ersetzte Schriften: {name, replacement, slides, installable}
     slides: list[SlideReport] = field(default_factory=list)
     general: list[str] = field(default_factory=list)
     unrendered: dict = field(default_factory=dict)   # Folie -> IDs, die der Python-Renderer nicht zeichnen konnte
@@ -342,7 +342,7 @@ def _missing_on_slides(pkg: Package, parts: list[str], resolver, embedded: Embed
                 continue
             key = "".join(c for c in hit[0].casefold() if c.isalnum())   # „AlbraGrotesk“ = „Albra Grotesk“
             item = out.setdefault(key, {"name": hit[0], "replacement": hit[1], "slides": [],
-                                           "embedded": embedded.width("x", face, 10) is not None})
+                                           "installable": bool(embedded.installable(hit[0]))})
             if n not in item["slides"]:
                 item["slides"].append(n)
     return list(out.values())

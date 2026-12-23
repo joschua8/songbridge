@@ -57,6 +57,9 @@ def format_report(r) -> str:
     if r.missing:
         check.append("ProPresenter meldet ersetzte Schriften nicht. Soll es wie im Original aussehen: Schrift "
                      "installieren und die PowerPoint neu vorbereiten.")
+    inside = [f"„{f['name']}“" for f in r.missing if f.get("installable")]
+    if inside:
+        check.append(f"In der PowerPoint enthalten und in SongBridge per Knopf installierbar: {', '.join(inside)}.")
     for line in r.general:
         check.append(line)
     not_fit = [(n, s.label) for s in r.slides for n, _f, ok in s.shrunk if not ok]

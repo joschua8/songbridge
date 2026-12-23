@@ -45,6 +45,7 @@ def sfnt_bytes(data: bytes) -> bytes | None:
 class EmbeddedFonts:
     def __init__(self, pkg: Package):
         self._faces: dict[str, dict[str, object]] = {}
+        self._files: dict[str, list[bytes]] = {}       # Familie -> lesbare Schriftdateien
         for ef in findall(pkg.xml(pkg.presentation), "p:embeddedFontLst/p:embeddedFont"):
             name = find(ef, "p:font")
             if name is None:
@@ -55,12 +56,19 @@ class EmbeddedFonts:
                 part = pkg.target(pkg.presentation, ref.get(q("r:id"))) if ref is not None else None
                 raw = sfnt_bytes(pkg.parts[part]) if part in pkg.parts else None
                 if raw:
+                    self._files.setdefault(fonts.norm_family(name.get("typeface", "")), []).append(raw)
                     try:
                         faces[style] = ImageFont.truetype(io.BytesIO(raw), _MEASURE)
                     except OSError:
                         continue
             if faces:
                 self._faces[fonts._norm(name.get("typeface", ""))] = faces
+
+    def installable(self, family: str) -> list[bytes]:
+        """Vollständige, zum Installieren freigegebene Schriftdateien dieser Familie."""
+        key = fonts.norm_family(family)
+        return [raw for raw in self._files.get(key, [])
+                if (rec := fonts.installable(raw)) and fonts.norm_family(rec["family"]) == key]
 
     def width(self, text: str, typeface: str, size: float, bold=False, italic=False) -> float | None:
         """Breite in pt oder None, wenn die Schrift nicht (lesbar) eingebettet ist."""

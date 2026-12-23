@@ -29,6 +29,8 @@
   "fonts.badAuto": "„auto_replace“ muss wahr oder falsch sein.",
   "fonts.badList": "„fonts“ muss eine Liste von Schriftnamen oder null sein.",
   "fonts.badOverrides": "„overrides“ muss eine Zuordnung von Schriftnamen sein.",
+  "fonts.installFailed": "Schrift „{name}“ konnte nicht installiert werden: {error}",
+  "fonts.notInstallable": "In dieser Datei steckt keine Schrift, die sich installieren lässt.",
   "fonts.onlyProPptx": "Nur .pro- und .pptx-Dateien werden unterstützt.",
   "fonts.writeFailed": "„{name}“ konnte nicht geschrieben werden: {error}",
   "ft.bilingualReason": "Die Zeilen wechseln sich ab: {first} (Original) / {second} (Übersetzung), {hits} von {pairs} Zeilenpaaren eindeutig.",

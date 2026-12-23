@@ -167,7 +167,18 @@ function PptxTool() {
   const fail = useToolError();
   const [res, setRes] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
-  const run = async (files: File[]) => {
+  const install = async (f: File, names: string[]) => {
+    setBusy(true);
+    setRes(<Spinner>{t("tools.pptx.fontsInstalling")}</Spinner>);
+    try {
+      const fd = new FormData();
+      fd.append("file", f);
+      fd.append("fonts", JSON.stringify(names));
+      const r = await (await api.file("/api/fonts/install", { method: "POST", form: fd })).json() as { installed: string[] };
+      await run([f], r.installed);
+    } catch (err) { setRes(fail(err)); setBusy(false); }
+  };
+  const run = async (files: File[], installed: string[] = []) => {
     const f = files[0];
     setBusy(true);
     setRes(<Spinner>{t("tools.pptx.busy", { name: f.name })}</Spinner>);
@@ -176,14 +187,17 @@ function PptxTool() {
       fd.append("file", f);
       const r = await api.file("/api/pptx/propresenter", { method: "POST", form: fd });
       const report = decodeURIComponent(r.headers.get("X-Report") || "");
-      const missing = headerJson<{ name: string; replacement: string; slides: number[] }[]>(r, "X-Missing-Fonts", []);
+      const missing = headerJson<{ name: string; replacement: string; slides: number[]; installable: boolean }[]>(r, "X-Missing-Fonts", []);
+      const inside = missing.filter((m) => m.installable).map((m) => m.name);
       const { name } = await saveResponse(r, f.name.replace(/\.pptx$/i, "") + "_propresenter.pptx");
       setRes(<>
+        {installed.length > 0 && <Notice kind="ok">{t("tools.pptx.fontsInstalled", { names: installed.join(", ") })}</Notice>}
         {missing.length > 0 && (
-          <Notice kind="warn">
+          <Notice kind="warn" action={inside.length > 0 && <Button onClick={() => install(f, inside)}>{t("tools.pptx.fontsInstall")}</Button>}>
             <b>{t("tools.pptx.fontsMissing", { count: missing.length })}</b>
             <ul>{missing.map((m) => <li key={m.name}>{t("tools.pptx.fontMissing", { name: m.name, replacement: m.replacement, slides: m.slides.join(", "), count: m.slides.length })}</li>)}</ul>
             <div>{t("tools.pptx.fontsHint")}</div>
+            {inside.length > 0 && inside.length < missing.length && <div>{t("tools.pptx.fontsOnlySome", { names: inside.join(", ") })}</div>}
           </Notice>
         )}
         <Notice kind="ok">{t("tools.done", { name })}</Notice>
@@ -196,7 +210,7 @@ function PptxTool() {
     <section className="card wide">
       <h2>{t("tools.pptx.title")}</h2>
       <p className="card-lead">{t("tools.pptx.lead")}</p>
-      <Dropzone accept=".pptx" onFiles={run} disabled={busy}><b>{t("tools.pptx.drop")}</b> {t("tools.pptx.dropHint")}</Dropzone>
+      <Dropzone accept=".pptx" onFiles={(files) => run(files)} disabled={busy}><b>{t("tools.pptx.drop")}</b> {t("tools.pptx.dropHint")}</Dropzone>
       {res}
     </section>
   );

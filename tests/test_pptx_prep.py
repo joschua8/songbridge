@@ -491,6 +491,83 @@ def test_embedded_font_tells_original_width(tmp_path, some_font):
     assert emb.similar([("Gnade sei mit euch", "Geheimschrift", False, False)], [some_font], fit.text_width) == some_font
 
 
+def _renamed_font(some_font, chars=None, fs_type=0):
+    """Installierte Schrift als „Geheimschrift“ neu verpackt; chars: nur diese Zeichen behalten."""
+    import struct
+    from pathlib import Path
+
+    file, index = fonts.font_file(some_font)
+    data = Path(file).read_bytes()
+    if index or data[:4] == b"ttcf":
+        pytest.skip("Schriftsammlung lässt sich nicht umverpacken")
+    tables = {tag: data[off:off + ln] for tag, (off, ln) in fonts._read_tables(open(file, "rb"), 0).items()}
+    text = {1: "Geheimschrift", 2: "Regular", 4: "Geheimschrift Regular", 6: "Geheimschrift-Regular"}
+    recs, store = b"", b""
+    for nid, value in text.items():
+        raw = value.encode("utf-16-be")
+        recs += struct.pack(">HHHHHH", 3, 1, 0x409, nid, len(raw), len(store))
+        store += raw
+    tables["name"] = struct.pack(">HHH", 0, len(text), 6 + len(recs)) + recs + store
+    tables["OS/2"] = tables["OS/2"][:8] + struct.pack(">H", fs_type) + tables["OS/2"][10:]
+    if chars is not None:
+        groups = b"".join(struct.pack(">III", ord(c), ord(c), 5) for c in sorted(chars))
+        tables["cmap"] = (struct.pack(">HHHHI", 0, 1, 3, 10, 12)
+                          + struct.pack(">HHIII", 12, 0, 16 + len(groups), 0, len(chars)) + groups)
+    pos, head, body = 12 + 16 * len(tables), b"", b""
+    for tag, raw in sorted(tables.items()):
+        head += struct.pack(">4sIII", tag.encode(), 0, pos + len(body), len(raw))
+        body += raw + b"\0" * (-len(raw) % 4)
+    return data[:4] + struct.pack(">HHHH", len(tables), 0, 0, 0) + head + body
+
+
+def test_only_complete_and_permitted_fonts_are_installable(some_font):
+    assert fonts.installable(_renamed_font(some_font))["family"] == "Geheimschrift"
+    assert fonts.installable(_renamed_font(some_font, chars="Gnade")) is None          # nur benutzte Zeichen eingebettet
+    assert fonts.installable(_renamed_font(some_font, fs_type=2)) is None              # Lizenz verbietet es
+    assert fonts.installable(b"kaputt") is None
+
+
+def test_embedded_font_is_installed_on_request(tmp_path, some_font, monkeypatch):
+    import json
+    from urllib.parse import unquote
+
+    pytest.importorskip("flask")
+    from songbridge import app as app_mod
+
+    folder = tmp_path / "Schriften"
+    data = _renamed_font(some_font)
+    old_dirs = fonts.font_dirs()
+    monkeypatch.setattr(fonts, "user_font_dir", lambda: folder)
+    monkeypatch.setattr(fonts, "font_dirs", lambda: [*old_dirs, folder])
+    monkeypatch.setattr(fonts, "_register_windows", lambda *a: None)
+
+    def build(prs):
+        box = _snug_box(prs.slides.add_slide(prs.slide_layouts[6]).shapes, "Herzlich willkommen", 1000000)
+        box.text_frame.paragraphs[0].runs[0].font.name = "Geheimschrift"
+
+    src = _deck(tmp_path, build)
+    _embed_font(src, "Geheimschrift", data)
+    client = app_mod.app.test_client()
+
+    def post(url, **extra):
+        with open(src, "rb") as fh:
+            return client.post(url, data={"file": (fh, "Deck.pptx"), **extra})
+
+    def missing():
+        return json.loads(unquote(post("/api/pptx/propresenter").headers["X-Missing-Fonts"]))
+
+    try:
+        assert [(m["name"], m["installable"]) for m in missing()] == [("Geheimschrift", True)]
+        assert not folder.exists()                                     # ohne Klick wird nichts installiert
+        assert post("/api/fonts/install", fonts='["Andere"]').status_code == 400
+        assert post("/api/fonts/install", fonts='["Geheimschrift"]').get_json() == {"installed": ["Geheimschrift"]}
+        assert [p.read_bytes() for p in folder.iterdir()] == [data]
+        assert missing() == []
+    finally:
+        monkeypatch.undo()
+        fonts.installed_fonts(refresh=True)
+
+
 def test_wider_replacement_keeps_lines_and_words(tmp_path, some_font, monkeypatch):
     """Ersatzschrift 50 % breiter als das Original: keine neuen Umbrüche, kein Text weit über das Feld hinaus."""
     from songbridge.pptx_prep import embedded, fit

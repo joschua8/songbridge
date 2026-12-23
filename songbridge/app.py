@@ -1029,6 +1029,45 @@ def fonts_fix():
                     "backup": str(backup) if changed else ""})
 
 
+@app.post("/api/fonts/install")
+def fonts_install():
+    """In einer .pptx eingebettete, auf diesem Computer fehlende Schriften installieren (nur auf Klick des Benutzers).
+    Formular: file, fonts (JSON-Liste der Familien). -> {installed: [Name, …]}"""
+    from songbridge.pptx_prep.embedded import EmbeddedFonts
+    from songbridge.pptx_prep.ooxml import Package
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        return error("upload.none")
+    try:
+        names = json.loads(request.form.get("fonts") or "")
+    except ValueError:
+        names = None
+    if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+        return error("fonts.badList")
+    with tempfile.TemporaryDirectory(prefix="schriften-") as tmp:
+        src = Path(tmp) / "in.pptx"
+        f.save(src)
+        try:
+            embedded = EmbeddedFonts(Package.load(src))
+        except (zipfile.BadZipFile, KeyError):
+            return error("pptx.broken")
+    done = []
+    for name in names:
+        if fonts.is_installed(name):
+            continue
+        files = embedded.installable(name)
+        try:
+            for data in files:
+                fonts.install(data)
+        except OSError as exc:
+            return error("fonts.installFailed", 500, name=name, error=exc)
+        if files:
+            done.append(name)
+    if not done:
+        return error("fonts.notInstallable")
+    return jsonify({"installed": done})
+
+
 @app.post("/api/fonts/convert")
 def fonts_convert():
     """Einzelne .pro/.pptx hochladen -> Datei mit ersetzten Schriften (Download, gleicher Name).
@@ -1062,7 +1101,7 @@ def pptx_for_propresenter():
     """PowerPoint für den ProPresenter-Import vorbereiten (Hintergrund je Folie als ein Bild, Text bleibt
     bearbeitbar, fehlende Schriften ersetzt und eingepasst). Download: <Name>_propresenter.pptx.
     Header X-Report: URL-codierter Bericht (Text, Deutsch); X-Missing-Fonts: URL-codiertes JSON
-    [{name, replacement, slides}] der sichtbar ersetzten Schriften."""
+    [{name, replacement, slides, installable}] der sichtbar ersetzten Schriften."""
     from songbridge import pptx_prep
     f = request.files.get("file")
     if f is None or not f.filename:
@@ -1088,7 +1127,7 @@ def pptx_for_propresenter():
                      as_attachment=True, download_name=dst.name)
     resp.headers["X-Report"] = quote(rep.text())
     resp.headers["X-Missing-Fonts"] = quote(json.dumps(
-        [{k: m[k] for k in ("name", "replacement", "slides")} for m in rep.missing], ensure_ascii=False))
+        [{k: m[k] for k in ("name", "replacement", "slides", "installable")} for m in rep.missing], ensure_ascii=False))
     return resp
 
 
