@@ -622,7 +622,12 @@
       "drop": "Drop a PowerPoint here",
       "dropHint": "or click to choose a .pptx file",
       "busy": "Preparing {{name}}",
-      "report": "Report"
+      "report": "Report",
+      "fontsMissing_one": "A font of this PowerPoint is missing on this computer",
+      "fontsMissing_other": "{{count}} fonts of this PowerPoint are missing on this computer",
+      "fontMissing_one": "“{{name}}” is replaced by “{{replacement}}” (slide {{slides}})",
+      "fontMissing_other": "“{{name}}” is replaced by “{{replacement}}” (slides {{slides}})",
+      "fontsHint": "The text was adjusted but looks different from the original, and ProPresenter does not warn about it. For the original look, install the font and prepare the PowerPoint again."
     },
     "fonts": {
       "title": "Check and replace fonts",

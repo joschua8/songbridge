@@ -44,6 +44,7 @@
   "lang.en": "Englisch",
   "plan.empty": "Der Ablaufplan ist leer.",
   "plan.filesUnavailable": "Dateien am Termin nicht abrufbar: {error}",
+  "plan.fontMissing": "Achtung: Schrift „{source}“ fehlt auf diesem Computer. In „{doc}“ steht dafür „{target}“ (Folien: {count}). Für das Original-Aussehen Schrift installieren und neu exportieren.",
   "plan.fontReplaced": "Schrift „{source}“ ersetzt durch „{target}“ ({count}×) in „{doc}“",
   "plan.mediaSkipped": "„{title}“: {error}, übersprungen.",
   "plan.missingHeader": "„{title}“ nicht in der ProPresenter-Bibliothek gefunden, als Kopfzeile eingefügt.",

@@ -459,6 +459,18 @@ _TABLE: dict[str, tuple[str, list[str]]] = {
 }
 _TABLE_NORM = {_norm(k): v for k, v in _TABLE.items()}
 
+# Paare mit denselben Zeichenbreiten: Umbruch und Aussehen bleiben (praktisch) gleich
+_SAME_METRICS = {_norm(k): {_norm(x) for x in v} for k, v in {
+    "Calibri": ["Carlito"], "Cambria": ["Caladea"], "Georgia": ["Gelasio"],
+    "Arial": ["Arimo", "Liberation Sans", "Helvetica"], "Helvetica": ["Arial", "Arimo", "Liberation Sans"],
+    "Arial Narrow": ["Liberation Sans Narrow"], "Times New Roman": ["Tinos", "Liberation Serif", "Times"],
+    "Courier New": ["Cousine", "Liberation Mono", "Courier"]}.items()}
+
+
+def same_metrics(missing: str, replacement: str) -> bool:
+    return _norm(replacement) in _SAME_METRICS.get(norm_family(missing), ())
+
+
 _CLASS_DEFAULTS = {
     "sans": ["Arial", "Helvetica Neue", "Segoe UI", "Helvetica", "Liberation Sans", "DejaVu Sans", "Noto Sans"],
     "serif": ["Georgia", "Times New Roman", "Times", "Liberation Serif", "DejaVu Serif", "Noto Serif"],
@@ -569,6 +581,13 @@ class _Resolver:
         self.installed = installed_fonts()
         self.overrides = {**load_settings()["overrides"], **(mapping or {})}
         self._cache: dict[str, tuple[str, str] | None] = {}
+
+    def prefer(self, name: str, family: str, reason: str) -> None:
+        """Bessere Ersatzschrift für eine fehlende vormerken; eigene Zuordnungen und bekannte Entsprechungen gewinnen."""
+        fam = self.family_key(name)
+        if _norm(fam) in _TABLE_NORM or {_norm(fam), _norm(name)} & {_norm(k) for k in self.overrides}:
+            return
+        self._cache[_norm(fam)] = family, reason
 
     def family_key(self, name: str) -> str:
         return strip_style(name) or name

@@ -176,8 +176,16 @@ function PptxTool() {
       fd.append("file", f);
       const r = await api.file("/api/pptx/propresenter", { method: "POST", form: fd });
       const report = decodeURIComponent(r.headers.get("X-Report") || "");
+      const missing = headerJson<{ name: string; replacement: string; slides: number[] }[]>(r, "X-Missing-Fonts", []);
       const { name } = await saveResponse(r, f.name.replace(/\.pptx$/i, "") + "_propresenter.pptx");
       setRes(<>
+        {missing.length > 0 && (
+          <Notice kind="warn">
+            <b>{t("tools.pptx.fontsMissing", { count: missing.length })}</b>
+            <ul>{missing.map((m) => <li key={m.name}>{t("tools.pptx.fontMissing", { name: m.name, replacement: m.replacement, slides: m.slides.join(", "), count: m.slides.length })}</li>)}</ul>
+            <div>{t("tools.pptx.fontsHint")}</div>
+          </Notice>
+        )}
         <Notice kind="ok">{t("tools.done", { name })}</Notice>
         {report && <details open><summary>{t("tools.pptx.report")}</summary><pre className="report">{report}</pre></details>}
       </>);

@@ -44,6 +44,7 @@
   "lang.en": "English",
   "plan.empty": "The service plan is empty.",
   "plan.filesUnavailable": "Files of the event could not be loaded: {error}",
+  "plan.fontMissing": "Warning: font “{source}” is missing on this computer. “{doc}” uses “{target}” instead (slides: {count}). For the original look, install the font and export again.",
   "plan.fontReplaced": "Font “{source}” replaced by “{target}” ({count}×) in “{doc}”",
   "plan.mediaSkipped": "“{title}”: {error}, skipped.",
   "plan.missingHeader": "“{title}” not found in the ProPresenter library, inserted as a header.",
