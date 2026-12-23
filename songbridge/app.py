@@ -1244,7 +1244,7 @@ def _dupe_dirs(all_libraries: bool) -> list[tuple[str, Path]]:
 
 @app.get("/api/pp/duplicates")
 def pp_duplicates():
-    """Doppelte Präsentationen (gleicher Name ohne „(2)“/„Kopie“ oder gleicher Liedtext) inkl. Textvergleich."""
+    """Doppelte Präsentationen (gleicher Liedtext) und gleiche Namen mit anderem Text, jeweils mit Textvergleich."""
     dirs = _dupe_dirs(request.args.get("all") == "1")
     if not dirs:
         return jsonify({"error": "Keine ProPresenter-Lieder-Bibliothek gefunden – bitte unter Einstellungen den Ordner angeben.",

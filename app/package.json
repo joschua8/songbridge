@@ -16,10 +16,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",
+    "e2e": "npm run build && playwright test",
     "dist": "npm run icons && npm run build && electron-builder --publish never"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/js-yaml": "^4.0.9",

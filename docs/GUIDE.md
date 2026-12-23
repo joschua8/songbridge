@@ -135,18 +135,19 @@ unticked before exporting.
 ## Finding duplicates in ProPresenter
 
 **ProPresenter → Duplikate** (duplicates) lists songs that exist more than once in your ProPresenter song library:
-same name (also "Song (2)", "Song - Kopie", "Song copy") or the same lyrics under a different name. Tick
+only files with the **same lyrics** count as duplicates, whatever their name. Files that merely share a name (also
+"Song (2)", "Song - Kopie", "Song copy") but have different lyrics are listed separately below. Tick
 "Alle Bibliotheken durchsuchen" to search all libraries.
 
 For every group SongBridge suggests one file to keep (green "behalten"). Every other file is shown **side by side**
 with it, like a Git diff: left = the file to keep, right = the copy. The comparison is exact (character by character,
 including punctuation) and also covers slide split, arrangement and formatting (fonts, sizes, colours, outline).
 Red = only on the left, green = only on the right, yellow = changed (changed words highlighted). Each copy is marked
-**identisch** (no difference at all), **nur Formatierung/Aufbau anders** (same text, different layout/formatting) or
-**Text anders** (different text). "Gleiche Zeilen einklappen" (fold identical lines) hides unchanged lines.
+**Identisch** (no difference at all), **Nur Gestaltung** (same text, different layout/formatting) or
+**Gleicher Liedtext** (only title slide, punctuation or line order differs). "Gleiche Zeilen einklappen" (fold identical lines) hides unchanged lines.
 
-"Identische auswählen" ticks only copies without any difference, "Alle Duplikate auswählen" ticks every file except
-the suggested ones; "… löschen" (delete) has to be clicked twice. Deleted presentations are removed from the
+"Identische wählen" ticks only copies without any difference, "Alle Kopien wählen" ticks every duplicate except
+the suggested ones. Files that only share a name are never ticked in bulk. "… löschen" (delete) has to be clicked twice. Deleted presentations are removed from the
 ProPresenter library folder immediately; a safety copy is kept in `backup/geloescht/` in the data folder. If
 ProPresenter still lists a deleted song, restart ProPresenter once.
 

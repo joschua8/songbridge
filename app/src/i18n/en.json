@@ -535,7 +535,7 @@
       "s": {
         "groups": "Groups",
         "identical": "Identical",
-        "text": "Different lyrics",
+        "text": "Same name, different lyrics",
         "extra": "Extra files"
       },
       "onlyDiff": "Show differences only",
@@ -552,7 +552,14 @@
       "identicalHint": "Equal character by character",
       "layout": "Layout only",
       "layoutHint": "Same lyrics, different formatting",
+      "minor": "Same lyrics",
+      "minorHint": "Only the title slide, punctuation or line order differs",
       "text": "Different lyrics",
+      "kind": {
+        "duplicate": "Duplicates",
+        "name": "Same name, different lyrics."
+      },
+      "nameHint": "These are not duplicates but different songs or versions. Check them one by one, bulk selection skips them.",
       "showAnyway": "Identical character by character, show the comparison anyway",
       "slides": "Slides",
       "arrangement": "Arrangement",
