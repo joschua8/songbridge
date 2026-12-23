@@ -47,6 +47,7 @@ test("Lieder aus ChurchTools holen und nach ProPresenter schreiben", async ({ sb
     await page.getByLabel("Passwort", { exact: true }).fill(LOGIN.password);
     await page.getByRole("button", { name: "Anmelden", exact: true }).click();
     await expect(page.getByText("Angemeldet als Erika Beispiel")).toBeVisible();
+    await expect(page.locator(".settings").getByText(/^Angemeldet/)).toHaveCount(1);
 
     await nav(page, "sync");
     await page.getByRole("button", { name: "Prüfen", exact: true }).click();

@@ -218,12 +218,11 @@ Unter **Werkzeuge → Medien & Schriften** gibt es Helfer, die du jederzeit selb
 | **PDF / PowerPoint → Bilder** | Datei hineinziehen → als ZIP mit Bildern oder direkt als ProPresenter-Präsentation (`.pro`). PowerPoint/Keynote brauchen LibreOffice. |
 | **Video von YouTube laden** | Adresse einfügen → Video oder nur Ton wird in den Ordner `Downloads` im SongBridge-Datenordner geladen. Nur Videos verwenden, für die ihr die Rechte habt. Ohne ffmpeg höchstens 720p. |
 | **PowerPoint für ProPresenter vorbereiten** | `.pptx` hineinziehen → `<Name>_propresenter.pptx` + Bericht. Siehe unten. |
-| **Schriften prüfen & ersetzen** | Zeigt, welche Schriften die ProPresenter-Bibliothek benutzt und welche auf diesem Computer fehlen – mit vorgeschlagener, möglichst ähnlicher Ersatzschrift (änderbar). „Fehlende in der Bibliothek ersetzen“ schreibt die Lieder um (vorher Sicherung unter `backup/schriften`). Einzelne `.pro`/`.pptx` lassen sich ebenfalls reparieren. |
 
-**Automatisch beim Playlist-Export** (Schalter in der Schriften-Karte, Standard: an): fehlende Schriften werden in
-mitgepackten Liedern, in `.pro`-Dateien am ChurchTools-Termin und in PowerPoint-Dateien vor dem Umwandeln ersetzt.
-Was ersetzt wurde, steht nach dem Download unter „Hinweise“. Unter macOS werden Lieder nicht mitgepackt – dort
-einmal „Fehlende in der Bibliothek ersetzen“ ausführen.
+**Schriften beim Playlist-Export:** Fehlende Schriften werden immer automatisch ersetzt, in mitgepackten Liedern, in
+`.pro`-Dateien am ChurchTools-Termin und in PowerPoint-Dateien vor dem Umwandeln. Was ersetzt wurde, steht nach dem
+Download unter „Hinweise“. Die Dateien in der ProPresenter-Bibliothek bleiben unverändert. Unter macOS werden Lieder
+nicht mitgepackt, dort werden ihre Schriften also nicht ersetzt.
 
 ## PowerPoint für ProPresenter vorbereiten
 
@@ -278,5 +277,5 @@ python -m songbridge.pptx_prep Datei.pptx --font-dir ~/ProPresenter-Schriften   
 ```
 
 Einstellungen (optional) in `pptx_propresenter.json` im SongBridge-Datenordner, Beispiel:
-[`docs/pptx_propresenter.example.json`](pptx_propresenter.example.json). Eigene Schriftzuordnungen aus der
-Schriften-Karte gelten hier ebenfalls.
+[`docs/pptx_propresenter.example.json`](pptx_propresenter.example.json). Eigene Schriftzuordnungen aus
+`font_settings.json` (`{"overrides": {"Fehlende Schrift": "Ersatz"}}`) gelten hier ebenfalls.

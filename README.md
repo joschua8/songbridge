@@ -21,7 +21,7 @@ ProPresenter presentations and turns a service plan into a ready-to-use ProPrese
 - **Song import and matching:** downloads all SongBeamer songs from ChurchTools and matches them to your ProPresenter library.
 - **Add and edit songs:** upload SongSelect/`.sng` files or paste lyrics; sections are detected automatically.
 - **Export to ProPresenter:** `.sng` → `.pro` with your own formatting, slide preview and hot keys.
-- **Library care:** sync lyrics with ProPresenter, find duplicates and replace missing fonts (with backups).
+- **Library care:** sync lyrics with ProPresenter, find duplicates (with backups).
 - **Macros:** add ProPresenter macros to the playlist automatically based on agenda items.
 - **Self-updating:** new versions are downloaded in the background.
 

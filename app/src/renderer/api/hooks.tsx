@@ -19,7 +19,7 @@ export type ListMissing = MissingSong & { kind: "missing"; id: string; hay: stri
 
 export const KEYS = {
   songs: ["songs"], ct: ["ct"], library: ["library"], settings: ["settings"], exportSettings: ["export-settings"],
-  fonts: ["fonts"], toolInfo: ["tool-info"],
+  toolInfo: ["tool-info"],
 } as const;
 
 export function useSongs() {

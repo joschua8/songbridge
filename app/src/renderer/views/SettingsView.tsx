@@ -47,7 +47,6 @@ function usePutSettings() {
 function AccountCard() {
   const { t } = useTranslation();
   const api = useApi();
-  const app = useApp();
   const ct = useCt();
   const setCt = useSetCt();
   const settings = useAppSettings();
@@ -68,7 +67,6 @@ function AccountCard() {
       setCt(s);
       await settings.refetch();
       setForm((f) => ({ ...f, password: "", totp: "", token: "" }));
-      setMsg(<Notice kind="ok" action={<><Button onClick={() => app.go("plan")}>{t("nav.plan")}</Button><Button onClick={() => app.go("import")}>{t("nav.sync")}</Button></>}>{t("settings.ct.success")}</Notice>);
     } catch (err) {
       setMsg(<Notice kind="error">{errText(err)}</Notice>);
       setNeedsTotp(Boolean((err as { data?: { needsTotp?: boolean } }).data?.needsTotp));
