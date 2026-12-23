@@ -548,6 +548,37 @@ def test_trailing_empty_lines_do_not_shrink_text(tmp_path, some_font):
     assert not rep.slides[0].shrunk
 
 
+def test_caption_keeps_its_place(tmp_path, some_font, monkeypatch):
+    """Beschriftung unter einem Bild rutscht nicht nach oben: weder am Folienrand noch wenn sie kleiner wird."""
+    from pptx.util import Pt
+
+    from songbridge.pptx_prep import embedded, fit
+    monkeypatch.setattr(embedded.EmbeddedFonts, "width", lambda self, text, face, size, bold=False, italic=False: (
+        fit.text_width(text, some_font, size, bold, italic) / 1.5 if face == "Schmalschrift" else None))
+    monkeypatch.setattr(embedded.EmbeddedFonts, "similar", lambda self, *a: None)
+    edge, narrow = 6858000 - 40 * 12700, 3000000
+
+    def build(prs):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        for text, y, face in (("Am Rand", edge, some_font), ("Unter dem Bild", narrow, "Schmalschrift")):
+            box = _snug_box(s.shapes, text, y)
+            p = box.text_frame.paragraphs[0]
+            p.line_spacing, p.runs[0].font.name = Pt(48), face
+            if face != some_font:
+                box.width = round(box.width / 1.5)
+
+    rep, out = _prepared(tmp_path, build, font_map={"Schmalschrift": some_font})
+    assert [ok for _n, _s, ok in rep.slides[0].shrunk] == [True]            # nur die mit der breiteren Ersatzschrift
+    shapes = _text_shapes(out)
+
+    def baseline(sp):
+        spacing = int(sp.find(".//a:lnSpc/a:spcPts", NS).get("val")) / 100
+        return int(sp.find(".//a:off", NS).get("y")) + 0.8 * spacing * 12700
+
+    assert baseline(shapes["Am Rand"]) == pytest.approx(edge + 0.8 * 48 * 12700, abs=12700)
+    assert baseline(shapes["Unter dem Bild"]) == pytest.approx(narrow + 0.8 * 48 * 12700, abs=12700)
+
+
 def test_notes_beside_the_slide_stay_there(tmp_path, some_font):
     _rep, out = _prepared(tmp_path, lambda prs: _snug_box(
         prs.slides.add_slide(prs.slide_layouts[6]).shapes, "Notiz", 1000000, x=12500000))

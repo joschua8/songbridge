@@ -152,6 +152,9 @@ def original_layout(sp, paras: list[ParaInfo], text_w) -> Fit | None:
     return r if r.measurable and r.lines else None
 
 
+_BASELINE = 0.8      # Lage der Grundlinie in der Zeile, von oben
+
+
 def _line_budget(layout: Fit, exact_height: bool) -> int:
     """So viele Zeilen hatte der Text im Original. Ist die Originalschrift unbekannt (oder knapp gemessen), verrät es
     die Feldhöhe – aber nur bei Feldern, die PowerPoint an den Text anpasst; in andere darf Text überlaufen."""
@@ -274,6 +277,11 @@ def ensure_fits(sp, paras: list[ParaInfo], slide_size: tuple[int, int], min_scal
             widen(r.max_word * EMU_PER_PT / width_safety + ins_w + EMU_PER_PT)
             r, _ = lines_ok(scale)
         max_lines, max_ink = max(max_lines, r.lines), 1e9
+    # Einzelne Zeile, oben verankert (z. B. eine Beschriftung unter einem Bild): Ihre Grundlinie bleibt, wo sie war.
+    # Am unteren Folienrand darf dafür das Feld (nicht der Text) über die Folie hinausragen.
+    full = measure(paras, w, h, bp, 1.0, 0.0, wrap=False)
+    keeps_baseline = (not rotated and bp.get("anchor", "t") == "t" and layout.lines == 1
+                      and y + int_attr(bp, "tIns", DEFAULT_INS["tIns"]) + full.height * _BASELINE * EMU_PER_PT <= SH)
     # 4. Leerzeilen am Ende weglassen (oben verankert sieht man sie nicht), dann Feld erhöhen
     r, ok = check(scale)
     if not ok and bp.get("anchor", "t") == "t" and _drop_trailing_empty(paras):
@@ -287,7 +295,7 @@ def ensure_fits(sp, paras: list[ParaInfo], slide_size: tuple[int, int], min_scal
             ny = max(0, y - (need_h - h) / 2)
         else:
             ny = y
-        nh = min(need_h, SH - ny)
+        nh = need_h if keeps_baseline else min(need_h, SH - ny)
         if nh > h:
             y, h = ny, nh
             res.grown = True
@@ -296,6 +304,8 @@ def ensure_fits(sp, paras: list[ParaInfo], slide_size: tuple[int, int], min_scal
     while not ok and scale - step >= min_scale - 1e-9:
         scale = round(scale - step, 4)
         r, ok = check(scale)
+    if keeps_baseline and r.lines == 1:
+        y += max(0.0, full.height - r.height) * _BASELINE * EMU_PER_PT
     place(x, y, w, h)
     apply_scale(paras, scale)
     res.scale, res.fits = scale, ok
