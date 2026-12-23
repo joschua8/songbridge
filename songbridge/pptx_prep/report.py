@@ -51,18 +51,25 @@ def format_report(r) -> str:
 
     # ------------------------------------------------------------------ bitte prüfen
     check: list[str] = []
+    for f in r.missing:
+        check.append(f"Schrift „{f['name']}“ fehlt auf diesem Computer und ist durch „{f['replacement']}“ ersetzt "
+                     f"({_slides(f['slides'])}).")
+    if r.missing:
+        check.append("ProPresenter meldet ersetzte Schriften nicht. Soll es wie im Original aussehen: Schrift "
+                     "installieren und die PowerPoint neu vorbereiten.")
+    inside = [f"„{f['name']}“" for f in r.missing if f.get("installable")]
+    if inside:
+        check.append(f"In der PowerPoint enthalten und in SongBridge per Knopf installierbar: {', '.join(inside)}.")
     for line in r.general:
         check.append(line)
     not_fit = [(n, s.label) for s in r.slides for n, _f, ok in s.shrunk if not ok]
     for name, labels in _group(not_fit).items():
         check.append(f"{_slides(labels)}: Text in „{name}“ passt auch verkleinert nicht sicher ins Feld.")
-    strong = [(_pct(f), s.label) for s in r.slides for _n, f, ok in s.shrunk if ok and f < STRONG_SHRINK]
-    for pct, labels in sorted(_group(strong).items()):
-        check.append(f"{_slides(labels)}: Schrift auf {pct} verkleinert, damit der Text ins Feld passt.")
-    rough = [f"{f['name']} → {f['replacement']}" for f in r.fonts
-             if not f["installed"] and "bekannte" not in f.get("reason", "")]
-    if rough:
-        check.append("Ersatz ohne bekannte Entsprechung, Aussehen kann abweichen: " + ", ".join(rough) + ".")
+    strong = {s.label: min(f for _n, f, ok in s.shrunk if ok) for s in r.slides if any(ok for _n, _f, ok in s.shrunk)}
+    strong = {label: f for label, f in strong.items() if f < STRONG_SHRINK}
+    if strong:
+        check.append(f"{_slides(strong)}: Schrift deutlich verkleinert (bis auf {_pct(min(strong.values()))}), damit "
+                     "der Text ins Feld passt.")
     effects, effect_slides, stacked, other_w = [], [], [], []
     for s in r.slides:
         for line in s.warnings:

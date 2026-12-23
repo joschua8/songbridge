@@ -202,7 +202,11 @@ Windows), e.g. Arial, export the songs again and replace them in the ProPresente
 **Tools → PowerPoint für ProPresenter vorbereiten** turns a `.pptx` into `<name>_propresenter.pptx` that imports
 cleanly into ProPresenter "as presentation": all non-text elements of a slide are flattened into one background
 image (rendered with PowerPoint on Windows, otherwise with a built-in Python renderer), text stays editable with its
-inherited formatting written out explicitly, missing fonts are replaced (metric-compatible first). Every text is
+inherited formatting written out explicitly, missing fonts are replaced (metric-compatible first,
+then one of similar width if the missing font is embedded in the file), and SongBridge shows a warning with the font and
+slide numbers, because ProPresenter does not. If the missing
+font is completely embedded and licensed for installation, the warning offers a button to install it for the current
+user. Prepare files on the computer that runs ProPresenter, since the result depends on its fonts. Text keeps the line breaks of the original. Every text is
 measured with a safety margin for ProPresenter (max. 85 % of the box height, 95 % of the width): boxes grow first,
 "no wrap" boxes get a fitting width, table rows grow with their content, and only then is the font shrunk (down to
 50 %). Slides with click animations are split into one slide per click step, each showing what is visible after

@@ -73,7 +73,8 @@ def test_no_cookie_or_query_login(client):
 def test_exposes_result_headers(client):
     resp = client.get("/api/config", headers={desktop.TOKEN_HEADER: TOKEN, "Origin": desktop.APP_ORIGIN})
     exposed = resp.headers["Access-Control-Expose-Headers"]
-    for h in ("Content-Disposition", "X-Export-Failed", "X-Playlist-Notes", "X-Playlist-Items", "X-Report"):
+    for h in ("Content-Disposition", "X-Export-Failed", "X-Playlist-Notes", "X-Playlist-Items", "X-Report",
+              "X-Missing-Fonts"):
         assert h in exposed
 
 

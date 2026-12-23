@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import math
+import struct
 from dataclasses import dataclass, field
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
@@ -55,6 +56,7 @@ class Renderer:
         self.scale = width_px / self.cx
         self.warnings: list[str] = []
         self.unrendered: set[str] = set()   # cNvPr-IDs von Folienelementen, die nicht gezeichnet werden konnten
+        self._top_id = ""                   # Element der obersten Ebene, das gerade gezeichnet wird
         self._bg: Image.Image | None = None
         theme = pkg.xml(chain.theme) if chain.theme else None
         fmt = find(theme, "a:themeElements/a:fmtScheme")
@@ -185,13 +187,14 @@ class Renderer:
         data = self.pkg.parts.get(name)
         if data is None:
             return None
+        if name.lower().endswith(".emf") and (bitmap := emf_bitmap(data)) is not None:
+            return bitmap
         if name.lower().endswith((".emf", ".wmf", ".svg")):
             self.warn(f"Bildformat {name.rsplit('.', 1)[-1].upper()} wird im Python-Renderer nicht unterstützt")
             return None
         try:
-            im = Image.open(io.BytesIO(data))
-            im = ImageOps.exif_transpose(im) or im
-            return im.convert("RGBA")
+            # EXIF-Drehung nicht anwenden: PowerPoint schreibt sie beim Einfügen als rot an das Bild
+            return Image.open(io.BytesIO(data)).convert("RGBA")
         except Exception:
             self.warn(f"Bild „{name.rsplit('/', 1)[-1]}“ konnte nicht gelesen werden")
             return None
@@ -249,8 +252,19 @@ class Renderer:
     def draw_tree(self, canvas, tree, part, tf, skip_placeholders):
         if tree is None:
             return
+        top = tf is _IDENTITY and part == self.chain.slide
         for el in tree:
+            if top:
+                nv = el.find(".//p:cNvPr", NS)
+                self._top_id = nv.get("id", "") if nv is not None else ""
             self.draw_element(canvas, el, part, tf, skip_placeholders)
+        if top:
+            self._top_id = ""
+
+    def not_drawn(self) -> None:
+        """Das Element fehlt im Hintergrundbild und muss deshalb als eigenes Element auf der Folie bleiben."""
+        if self._top_id:
+            self.unrendered.add(self._top_id)
 
     def draw_element(self, canvas, el, part, tf, skip_placeholders):
         name = local(el)
@@ -271,6 +285,11 @@ class Renderer:
             self.draw_tree(canvas, el, part, _group_tf(tf, xf), skip_placeholders)
             return
         if name == "graphicFrame":
+            preview = el.find(".//p:oleObj/p:pic", NS)      # eingebettetes Objekt (PDF, Excel …) bringt ein Vorschaubild mit
+            if preview is not None:
+                self.draw_element(canvas, preview, part, tf, skip_placeholders)
+                return
+            self.not_drawn()
             self.warn("Tabellen/Diagramme/SmartArt werden im Python-Renderer nicht gezeichnet")
             return
         if name not in ("sp", "pic", "cxnSp"):
@@ -307,10 +326,8 @@ class Renderer:
         geom = find(sppr, "a:prstGeom")
         prst = geom.get("prst", "rect") if geom is not None else ("custom" if find(sppr, "a:custGeom") is not None
                                                                   else "rect")
-        if fill.kind == "unsupported" and part == self.chain.slide:
-            nv = el.find(".//p:cNvPr", NS)
-            if nv is not None:
-                self.unrendered.add(nv.get("id", ""))
+        if fill.kind == "unsupported":
+            self.not_drawn()
         mask = self.geometry_mask(sppr, prst, wi, hi)
 
         layer = Image.new("RGBA", (wi, hi), (0, 0, 0, 0))
@@ -322,6 +339,8 @@ class Renderer:
             painted = self.paint(fill, wi, hi)
             if painted is not None:
                 layer = painted
+            elif fill.kind == "blip":
+                self.not_drawn()
         if mask is not None:
             layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask))
 
@@ -431,20 +450,27 @@ class Renderer:
         elif prst in ("line", "straightConnector1"):
             return Image.new("L", (w, h), 0)
         elif prst == "custom":
-            for poly in self.custom_paths(sppr, W, H):
-                if len(poly) >= 3:
-                    d.polygon(poly, fill=255)
+            for polys in self.custom_paths(sppr, W, H):
+                # Teilflächen eines Pfads heben sich gegenseitig auf: eine innere Kontur ist ein Loch
+                shape = Image.new("1", (W, H), 0)
+                for poly in polys:
+                    part_mask = Image.new("1", (W, H), 0)
+                    ImageDraw.Draw(part_mask).polygon(poly, fill=1)
+                    shape = ImageChops.logical_xor(shape, part_mask)
+                m.paste(255, mask=shape)
         else:
             self.warn(f"Form „{prst}“ als Rechteck angenähert")
             return None
         return m.resize((w, h), Image.LANCZOS)
 
-    def custom_paths(self, sppr, W, H) -> list[list[tuple[float, float]]]:
-        polys: list[list[tuple[float, float]]] = []
+    def custom_paths(self, sppr, W, H) -> list[list[list[tuple[float, float]]]]:
+        """Je a:path die Liste seiner geschlossenen Konturen."""
+        paths: list[list[list[tuple[float, float]]]] = []
         for path in findall(sppr, "a:custGeom/a:pathLst/a:path"):
             pw, ph = int_attr(path, "w", 0) or None, int_attr(path, "h", 0) or None
             sx = W / pw if pw else 1
             sy = H / ph if ph else 1
+            polys: list[list[tuple[float, float]]] = []
             cur: list[tuple[float, float]] = []
             for cmd in path:
                 pts = [(int_attr(pt, "x") * sx, int_attr(pt, "y") * sy) for pt in findall(cmd, "a:pt")]
@@ -463,11 +489,13 @@ class Renderer:
                 elif c == "arcTo":
                     self.warn("Bögen in freien Formen werden angenähert")
                 elif c == "close" and cur:
-                    polys.append(cur)
+                    if len(cur) >= 3:
+                        polys.append(cur)
                     cur = []
             if len(cur) >= 3:
                 polys.append(cur)
-        return polys
+            paths.append(polys)
+        return paths
 
     def draw_outline(self, layer, prst, sppr, color, lw, is_line, mask=None):
         w, h = layer.size
@@ -546,6 +574,43 @@ def _paste(canvas: Image.Image, layer: Image.Image, x: int, y: int) -> None:
     if r <= l or b <= t:
         return
     canvas.alpha_composite(layer.crop((l - x, t - y, r - x, b - y)), (l, t))
+
+
+_EMF_SETUP = {1, 9, 10, 11, 12, 14, 16, 17, 18, 19, 20, 21, 22, 24, 25, 27, 33, 34, 58, 70, 98}
+_EMF_STRETCHDIBITS = 81
+
+
+def emf_bitmap(data: bytes) -> Image.Image | None:
+    """Bild aus einer EMF-Datei, die nur aus einem einzigen, formatfüllenden Bitmap besteht (z. B. die Vorschau
+    eines eingebetteten PDFs). Echte Vektorgrafik -> None."""
+    try:
+        left, top, right, bottom = struct.unpack_from("<4i", data, 8)
+        pos, found = 0, None
+        while pos < len(data):
+            kind, size = struct.unpack_from("<II", data, pos)
+            if size < 8:
+                return None
+            if kind == _EMF_STRETCHDIBITS and found is None:
+                found = pos
+            elif kind == 70 and data[pos + 12:pos + 16] == b"EMF+":
+                return None
+            elif kind not in _EMF_SETUP:
+                return None
+            if kind == 14:
+                break
+            pos += size
+        if found is None:
+            return None
+        off_bmi, cb_bmi, off_bits, cb_bits = struct.unpack_from("<4I", data, found + 48)
+        cx, cy = struct.unpack_from("<2i", data, found + 72)
+        if abs(cx) < 0.95 * (right - left) or abs(cy) < 0.95 * (bottom - top):
+            return None
+        bmi = data[found + off_bmi:found + off_bmi + cb_bmi]
+        bits = data[found + off_bits:found + off_bits + cb_bits]
+        head = b"BM" + struct.pack("<IHHI", 14 + len(bmi) + len(bits), 0, 0, 14 + len(bmi))
+        return Image.open(io.BytesIO(head + bmi + bits)).convert("RGB").convert("RGBA")
+    except (struct.error, OSError, ValueError):
+        return None
 
 
 def _bezier(pts, t):

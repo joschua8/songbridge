@@ -240,7 +240,15 @@ Kopie (das Original bleibt unverändert):
   Design-Schriften wie „+mj-lt“, Schemafarben), wird fest an die Folie geschrieben. „Text bei Überlauf verkleinern“
   wird in echte Schriftgrößen/Zeilenabstände umgerechnet.
 * **Schriften:** fehlende Schriften werden ersetzt (bevorzugt metrisch gleiche: Calibri → Carlito,
-  Cambria → Caladea, Arial → Arimo/Liberation Sans).
+  Cambria → Caladea, Arial → Arimo/Liberation Sans). Ist die fehlende Schrift in der PowerPoint eingebettet
+  (z. B. bei Canva), wird eine etwa gleich breite Ersatzschrift gesucht. Sieht der Ersatz anders aus, zeigt SongBridge
+  eine Warnung mit Schrift und Foliennummern, auch im Ablaufplan. ProPresenter selbst meldet das nicht. Für das
+  Original-Aussehen die Schrift installieren und die PowerPoint noch einmal vorbereiten. Steckt die Schrift vollständig
+  in der PowerPoint und ist sie dafür freigegeben, geht das mit **Aus der PowerPoint installieren** direkt in der
+  Warnung. Am besten auf dem Rechner vorbereiten, auf dem ProPresenter läuft: SongBridge richtet sich nach dessen
+  Schriften.
+* **Umbrüche wie im Original:** Der Text soll nicht öfter umbrechen als in der PowerPoint und nie mitten im Wort. Das
+  Feld wird dafür etwas breiter, sonst die Schrift kleiner. Text in Gruppen wird dazu aus der Gruppe geholt.
 * **Text passt sicher ins Feld:** jeder Text wird ausgemessen und darf höchstens 85 % der Feldhöhe und 95 % der
   Breite brauchen (Reserve, weil ProPresenter etwas anders setzt). Sonst wird zuerst das Feld vergrößert (innerhalb
   der Folie), „kein Umbruch“ wird zu einem passend breiten Feld mit Umbruch, zu lange Wörter bekommen ein breiteres
@@ -254,11 +262,11 @@ Kopie (das Original bleibt unverändert):
 * **Text vom Folienmaster** (z. B. ein Motto oben rechts auf jeder Folie) wird als bearbeitbares Textfeld auf die
   Folie geholt und nicht ins Hintergrundbild gemalt.
 * **Bericht:** kurz gehalten. Oben „Bitte prüfen“ mit dem, was man auf den Folien sehen könnte (stark verkleinerte
-  Schrift, Ersatzschriften ohne bekannte Entsprechung, Grafik jetzt hinter Text …), darunter eine knappe Liste, was
+  Schrift, sichtbar ersetzte Schriften, Grafik jetzt hinter Text …), darunter eine knappe Liste, was
   automatisch erledigt wurde.
 
 **Gerendert** wird unter Windows mit PowerPoint (am originalgetreuesten, PowerPoint muss installiert sein), sonst
-mit einem eingebauten Python-Renderer. Was der nicht kann (z. B. reine SVG-Grafiken), bleibt als eigenes Element
+mit einem eingebauten Python-Renderer. Was der nicht kann (z. B. reine SVG- oder EMF-Vektorgrafiken), bleibt als eigenes Element
 erhalten und steht im Bericht.
 
 Für Fortgeschrittene geht das auch auf der Kommandozeile (im Quellcode-Ordner):

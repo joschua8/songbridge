@@ -459,6 +459,18 @@ _TABLE: dict[str, tuple[str, list[str]]] = {
 }
 _TABLE_NORM = {_norm(k): v for k, v in _TABLE.items()}
 
+# Paare mit denselben Zeichenbreiten: Umbruch und Aussehen bleiben (praktisch) gleich
+_SAME_METRICS = {_norm(k): {_norm(x) for x in v} for k, v in {
+    "Calibri": ["Carlito"], "Cambria": ["Caladea"], "Georgia": ["Gelasio"],
+    "Arial": ["Arimo", "Liberation Sans", "Helvetica"], "Helvetica": ["Arial", "Arimo", "Liberation Sans"],
+    "Arial Narrow": ["Liberation Sans Narrow"], "Times New Roman": ["Tinos", "Liberation Serif", "Times"],
+    "Courier New": ["Cousine", "Liberation Mono", "Courier"]}.items()}
+
+
+def same_metrics(missing: str, replacement: str) -> bool:
+    return _norm(replacement) in _SAME_METRICS.get(norm_family(missing), ())
+
+
 _CLASS_DEFAULTS = {
     "sans": ["Arial", "Helvetica Neue", "Segoe UI", "Helvetica", "Liberation Sans", "DejaVu Sans", "Noto Sans"],
     "serif": ["Georgia", "Times New Roman", "Times", "Liberation Serif", "DejaVu Serif", "Noto Serif"],
@@ -569,6 +581,13 @@ class _Resolver:
         self.installed = installed_fonts()
         self.overrides = {**load_settings()["overrides"], **(mapping or {})}
         self._cache: dict[str, tuple[str, str] | None] = {}
+
+    def prefer(self, name: str, family: str, reason: str) -> None:
+        """Bessere Ersatzschrift für eine fehlende vormerken; eigene Zuordnungen und bekannte Entsprechungen gewinnen."""
+        fam = self.family_key(name)
+        if _norm(fam) in _TABLE_NORM or {_norm(fam), _norm(name)} & {_norm(k) for k in self.overrides}:
+            return
+        self._cache[_norm(fam)] = family, reason
 
     def family_key(self, name: str) -> str:
         return strip_style(name) or name
@@ -825,3 +844,102 @@ def font_file(family: str, weight: int = 400, italic: bool = False) -> tuple[str
         return None
     best = min(faces, key=lambda r: (abs(r["weight"] - weight) + (0 if r["italic"] == italic else 1000), r["style"]))
     return best["file"], int(best.get("index", 0))
+
+
+# ----------------------------------------------------------------------------- Installieren
+
+_NEEDED_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ÄÖÜäöüß.,:;!?-()"
+
+
+def _table(data: bytes, tag: str) -> bytes:
+    off, ln = _read_tables(io.BytesIO(data), 0).get(tag, (0, 0))
+    return data[off:off + ln]
+
+
+def _characters(data: bytes) -> set[int]:
+    """Zeichen, die eine Schriftdatei wirklich enthält (cmap-Formate 4 und 12)."""
+    cmap = _table(data, "cmap")
+    out: set[int] = set()
+    for i in range(struct.unpack_from(">H", cmap, 2)[0]):
+        platform, _enc, off = struct.unpack_from(">HHI", cmap, 4 + 8 * i)
+        fmt = struct.unpack_from(">H", cmap, off)[0]
+        if platform not in (0, 3):
+            continue
+        if fmt == 12:
+            for g in range(min(struct.unpack_from(">I", cmap, off + 12)[0], 10_000)):
+                first, last, glyph = struct.unpack_from(">III", cmap, off + 16 + 12 * g)
+                out.update(c for c in range(first, min(last, 0xFFFF) + 1) if glyph + c - first)
+        elif fmt == 4:
+            n = struct.unpack_from(">H", cmap, off + 6)[0] // 2
+            ends, starts = off + 14, off + 16 + 2 * n
+            for s in range(n):
+                end, start = (struct.unpack_from(">H", cmap, p + 2 * s)[0] for p in (ends, starts))
+                delta = struct.unpack_from(">H", cmap, starts + 2 * n + 2 * s)[0]
+                pos = starts + 4 * n + 2 * s
+                rng = struct.unpack_from(">H", cmap, pos)[0]
+                for c in range(start, min(end, 0xFFFE) + 1):
+                    glyph = c
+                    if rng:
+                        glyph = struct.unpack_from(">H", cmap, pos + rng + 2 * (c - start))[0]
+                        if not glyph:
+                            continue
+                    if (glyph + delta) & 0xFFFF:
+                        out.add(c)
+    return out
+
+
+def installable(data: bytes) -> dict | None:
+    """Angaben zu einer Schriftdatei, wenn man sie sinnvoll installieren kann, sonst None: Der Hersteller erlaubt es
+    (OS/2 fsType „installable“) und sie ist vollständig – viele Programme betten nur die benutzten Zeichen ein."""
+    try:
+        rec = _parse_font(io.BytesIO(data), 0)
+        os2 = _table(data, "OS/2")
+        if not rec or len(os2) < 10 or struct.unpack_from(">H", os2, 8)[0] & 0x000F:
+            return None
+        return rec if {ord(c) for c in _NEEDED_CHARS} <= _characters(data) else None
+    except (struct.error, ValueError):
+        return None
+
+
+def user_font_dir() -> Path:
+    """Schriftordner des angemeldeten Benutzers (kein Administrator nötig)."""
+    home = Path.home()
+    if sys.platform == "darwin":
+        return home / "Library" / "Fonts"
+    if sys.platform.startswith("win"):
+        return Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local") / "Microsoft" / "Windows" / "Fonts"
+    return home / ".local" / "share" / "fonts"
+
+
+def install(data: bytes) -> str:
+    """Schrift für den angemeldeten Benutzer installieren. -> Familienname. ValueError, wenn nicht erlaubt/unvollständig,
+    OSError, wenn das Schreiben scheitert. Vorhandene Dateien werden nie überschrieben."""
+    rec = installable(data)
+    if rec is None:
+        raise ValueError("Schrift nicht installierbar")
+    base = re.sub(r"[^A-Za-z0-9_-]+", "", (rec["postscript"] or [rec["full"] or rec["family"]])[0]) or "Schrift"
+    ext = ".otf" if data[:4] == b"OTTO" else ".ttf"
+    folder = user_font_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    path, n = folder / (base + ext), 2
+    while path.exists() and path.read_bytes() != data:
+        path, n = folder / f"{base}-{n}{ext}", n + 1
+    if not path.exists():
+        path.write_bytes(data)
+    if sys.platform.startswith("win"):
+        _register_windows(path, rec, ext)
+    installed_fonts(refresh=True)
+    return rec["family"]
+
+
+def _register_windows(path: Path, rec: dict, ext: str) -> None:
+    """Windows kennt Benutzerschriften erst nach einem Eintrag in der Registry; laufende Programme werden informiert."""
+    import ctypes
+    import winreg
+    kind = "OpenType" if ext == ".otf" else "TrueType"
+    title = rec["full"] or f"{rec['family']} {rec['style']}"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows NT\CurrentVersion\Fonts") as key:
+        winreg.SetValueEx(key, f"{title} ({kind})", 0, winreg.REG_SZ, str(path))
+    ctypes.windll.gdi32.AddFontResourceW(str(path))
+    # WM_FONTCHANGE an alle Fenster, höchstens 1 s je Fenster warten
+    ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001D, 0, 0, 0x0002, 1000, None)

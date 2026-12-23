@@ -1,7 +1,8 @@
 """PowerPoint für den ProPresenter-Import vorbereiten: <name>.pptx -> <name>_propresenter.pptx (+ Bericht).
 
 Ablauf je Datei
-  1. Schriften zählen (inkl. Design-Schriften aus dem Theme), fehlende über die Zuordnung ersetzen.
+  1. Schriften zählen (inkl. Design-Schriften aus dem Theme), fehlende über die Zuordnung ersetzen; Gruppen mit
+     Text auflösen.
   2. Je Folie: Textelemente (bleiben bearbeitbar) und Nicht-Text-Elemente trennen.
   3. Eine „Nur-Hintergrund“-Kopie rendern (PowerPoint/COM, LibreOffice oder Python) -> ein Bild je Folie.
   4. Nicht-Text-Elemente entfernen, Bild als unterstes Element einsetzen, Master-Grafiken ausblenden.
@@ -24,6 +25,8 @@ from songbridge import fonts, paths
 
 from . import animations, backends, fit
 from .colors import ColorContext, rgb_to_hex
+from .embedded import EmbeddedFonts
+from .groups import flatten_text_groups
 from .ooxml import NS, REL_IMAGE, Package, SlideChain, find, findall, int_attr, local, q, set_child
 from .text import bake_autofit, effective_xfrm, has_text, materialize, ph_of, theme_fonts
 
@@ -95,6 +98,7 @@ class Report:
     renderer: str = ""
     renderer_note: str = ""
     fonts: list[dict] = field(default_factory=list)
+    missing: list[dict] = field(default_factory=list)   # sichtbar ersetzte Schriften: {name, replacement, slides, installable}
     slides: list[SlideReport] = field(default_factory=list)
     general: list[str] = field(default_factory=list)
     unrendered: dict = field(default_factory=dict)   # Folie -> IDs, die der Python-Renderer nicht zeichnen konnte
@@ -306,6 +310,44 @@ def replace_fonts(pkg: Package, resolver) -> set:
     return changed
 
 
+def _prefer_similar(resolver, embedded: EmbeddedFonts, texts: list) -> None:
+    """Für fehlende, aber eingebettete Schriften die installierte Schrift mit den ähnlichsten Zeichenbreiten nehmen."""
+    samples: dict[str, list] = {}
+    present: list[str] = []
+    for paras in texts:
+        for run in (r for p in paras for r in p.runs if r.text.strip() and r.typeface):
+            if fonts.is_installed(run.typeface):
+                present.append(run.typeface)
+            else:
+                samples.setdefault(resolver.family_key(run.typeface), []).append(
+                    (run.text.strip(), run.typeface, run.bold, run.italic))
+    for fam, items in samples.items():
+        best = embedded.similar(items[:200], list(dict.fromkeys(present)), fit.text_width)
+        if best:
+            resolver.prefer(fam, best, "ähnliche Zeichenbreite wie die eingebettete Schrift")
+
+
+def _missing_on_slides(pkg: Package, parts: list[str], resolver, embedded: EmbeddedFonts) -> list[dict]:
+    """Fehlende Schriften, die auf den Folien wirklich zu sehen sind und deren Ersatz anders aussieht."""
+    out: dict[str, dict] = {}
+    for n, part in enumerate(parts, 1):
+        for r in pkg.xml(part).iter(q("a:r")):
+            lat = find(r, "a:rPr/a:latin")
+            t = find(r, "a:t")
+            face = lat.get("typeface", "") if lat is not None else ""
+            if face.startswith("+") or t is None or not (t.text or "").strip():
+                continue
+            hit = resolver.lookup(face)
+            if not hit or fonts.same_metrics(hit[0], hit[1]):
+                continue
+            key = "".join(c for c in hit[0].casefold() if c.isalnum())   # „AlbraGrotesk“ = „Albra Grotesk“
+            item = out.setdefault(key, {"name": hit[0], "replacement": hit[1], "slides": [],
+                                           "installable": bool(embedded.installable(hit[0]))})
+            if n not in item["slides"]:
+                item["slides"].append(n)
+    return list(out.values())
+
+
 # ----------------------------------------------------------------------------- Hauptfunktion
 
 
@@ -329,8 +371,7 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
     W = round(H * cx / cy)
 
     resolver = fonts._Resolver(opts.font_map or None)
-    report.fonts = count_fonts(pkg, resolver)
-    log(f"{len(report.fonts)} Schriften gefunden, {sum(1 for f in report.fonts if not f['installed'])} fehlen")
+    embedded = EmbeddedFonts(pkg)
 
     # Animationen vorher beschreiben (Originalnummern), dann ggf. in Einzelfolien aufteilen
     described = {part: animations.describe(pkg.xml(part)) for part in pkg.slides()}
@@ -360,6 +401,8 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
         sld = pkg.xml(part)
         sr = SlideReport(n, hidden=sld.get("show") in ("0", "false"))
         adopted = _adopt_design_text(pkg, chain)
+        sr.animation_removed += animations.remove_targets(
+            sld, flatten_text_groups(find(sld, "p:cSld/p:spTree")))
         o = origin.get(part, "")
         sr.origin = "" if o == f"Original {n}" else o
         report.slides.append(sr)
@@ -457,7 +500,7 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
             sr.bg_fixed = _fix_plain_background(pkg, chain, sld)
 
         if removed_ids:
-            sr.animation_removed = animations.remove_targets(sld, removed_ids)
+            sr.animation_removed += animations.remove_targets(sld, removed_ids)
 
         # Text fest formatieren + Autofit einrechnen
         for el in text_shapes:
@@ -468,17 +511,33 @@ def prepare(src, dst=None, opts: Options | None = None, log=print) -> Report:
             text_paras.append((sr, el, paras))
 
     # ---------------------------------------------- Schriften ersetzen und einpassen
+    def original_width(text, face, size, bold=False, italic=False):
+        if fonts.is_installed(face):
+            return fit.text_width(text, face, size, bold, italic)
+        width = embedded.width(text, face, size, bold, italic)
+        if width is None and (hit := resolver.lookup(face)) and fonts.same_metrics(hit[0], hit[1]):
+            width = fit.text_width(text, hit[1], size, bold, italic)
+        return width
+
+    _prefer_similar(resolver, embedded, [paras for _sr, _el, paras in text_paras])
+    report.fonts = count_fonts(pkg, resolver)
+    log(f"{len(report.fonts)} Schriften gefunden, {sum(1 for f in report.fonts if not f['installed'])} fehlen")
+    report.missing = _missing_on_slides(pkg, [p[1] for p in plans], resolver, embedded)
+    originals = [fit.original_layout(el, paras, original_width) if paras else None for _sr, el, paras in text_paras]
     replace_fonts(pkg, resolver)
-    for sr, el, paras in text_paras:
+    for (sr, el, paras), original in zip(text_paras, originals):
         if not paras:
             continue
+        replaced = False
         for p in paras:
             for run in p.runs:
                 lat = find(run.rpr, "a:latin") if run.rpr is not None else None
                 if lat is not None:
-                    run.typeface = lat.get("typeface", run.typeface)
+                    new = lat.get("typeface", run.typeface)
+                    replaced |= new != run.typeface and not fonts.same_metrics(run.typeface, new)
+                    run.typeface = new
         res = fit.ensure_fits(el, paras, (cx, cy), opts.min_font_scale, opts.fit_height_safety,
-                              opts.fit_width_safety)
+                              opts.fit_width_safety, original=original, replaced=replaced)
         if res.scale < 0.9999 or not res.fits:
             sr.shrunk.append((_name(el), res.scale, res.fits))
         if res.grown or res.widened:

@@ -888,8 +888,7 @@ def _prepare_pptx(src: Path, font_log: list) -> Path:
         rep = pptx_prep.prepare(src, dst, opts, log=lambda m: None)
     except (OSError, zipfile.BadZipFile, KeyError, ValueError) as exc:
         raise RuntimeError(f"PowerPoint konnte nicht aufbereitet werden ({exc})") from exc
-    changes = [{"from": f["name"], "to": f["replacement"], "count": f["count"]}
-               for f in rep.fonts if not f.get("installed") and f.get("replacement")]
+    changes = [{"from": m["name"], "to": m["replacement"], "slides": len(m["slides"])} for m in rep.missing]
     if changes:
         font_log.append((src.stem, changes))
     return dst
@@ -936,7 +935,10 @@ def make_playlist():
             notes.append(i18n.t("plan.pptxNote", count=len(pptx)))
     for doc_name, changes in font_log:
         for c in changes:
-            notes.append(i18n.t("plan.fontReplaced", source=c["from"], target=c["to"], count=c["count"], doc=doc_name))
+            if "slides" in c:
+                notes.append(i18n.t("plan.fontMissing", source=c["from"], target=c["to"], count=c["slides"], doc=doc_name))
+            else:
+                notes.append(i18n.t("plan.fontReplaced", source=c["from"], target=c["to"], count=c["count"], doc=doc_name))
     resp = send_file(io.BytesIO(body), mimetype="application/octet-stream", as_attachment=True,
                      download_name=filename)
     resp.headers["X-Playlist-Items"] = str(len(entries))
@@ -1027,6 +1029,45 @@ def fonts_fix():
                     "backup": str(backup) if changed else ""})
 
 
+@app.post("/api/fonts/install")
+def fonts_install():
+    """In einer .pptx eingebettete, auf diesem Computer fehlende Schriften installieren (nur auf Klick des Benutzers).
+    Formular: file, fonts (JSON-Liste der Familien). -> {installed: [Name, …]}"""
+    from songbridge.pptx_prep.embedded import EmbeddedFonts
+    from songbridge.pptx_prep.ooxml import Package
+    f = request.files.get("file")
+    if f is None or not f.filename:
+        return error("upload.none")
+    try:
+        names = json.loads(request.form.get("fonts") or "")
+    except ValueError:
+        names = None
+    if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+        return error("fonts.badList")
+    with tempfile.TemporaryDirectory(prefix="schriften-") as tmp:
+        src = Path(tmp) / "in.pptx"
+        f.save(src)
+        try:
+            embedded = EmbeddedFonts(Package.load(src))
+        except (zipfile.BadZipFile, KeyError):
+            return error("pptx.broken")
+    done = []
+    for name in names:
+        if fonts.is_installed(name):
+            continue
+        files = embedded.installable(name)
+        try:
+            for data in files:
+                fonts.install(data)
+        except OSError as exc:
+            return error("fonts.installFailed", 500, name=name, error=exc)
+        if files:
+            done.append(name)
+    if not done:
+        return error("fonts.notInstallable")
+    return jsonify({"installed": done})
+
+
 @app.post("/api/fonts/convert")
 def fonts_convert():
     """Einzelne .pro/.pptx hochladen -> Datei mit ersetzten Schriften (Download, gleicher Name).
@@ -1059,7 +1100,8 @@ def fonts_convert():
 def pptx_for_propresenter():
     """PowerPoint für den ProPresenter-Import vorbereiten (Hintergrund je Folie als ein Bild, Text bleibt
     bearbeitbar, fehlende Schriften ersetzt und eingepasst). Download: <Name>_propresenter.pptx.
-    Header X-Report: URL-codierter Bericht (Text, Deutsch)."""
+    Header X-Report: URL-codierter Bericht (Text, Deutsch); X-Missing-Fonts: URL-codiertes JSON
+    [{name, replacement, slides, installable}] der sichtbar ersetzten Schriften."""
     from songbridge import pptx_prep
     f = request.files.get("file")
     if f is None or not f.filename:
@@ -1084,6 +1126,8 @@ def pptx_for_propresenter():
     resp = send_file(io.BytesIO(body), mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation",
                      as_attachment=True, download_name=dst.name)
     resp.headers["X-Report"] = quote(rep.text())
+    resp.headers["X-Missing-Fonts"] = quote(json.dumps(
+        [{k: m[k] for k in ("name", "replacement", "slides", "installable")} for m in rep.missing], ensure_ascii=False))
     return resp
 
 

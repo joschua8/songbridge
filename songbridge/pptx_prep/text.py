@@ -210,6 +210,8 @@ class RunInfo:
     bold: bool
     italic: bool
     rpr: object = None       # a:rPr des Laufs (zum Schreiben)
+    spacing: float = 0.0     # Zeichenabstand in pt (spc)
+    caps: bool = False       # Großbuchstaben (cap="all")
 
 
 @dataclass
@@ -397,7 +399,7 @@ def _write_run(r, eff: Level, ctx: ColorContext, tfonts: dict[str, str]) -> RunI
     if e.rpr_children.get("effectLst") is not None and find(rpr, "a:effectLst") is None:
         set_child(rpr, copy.deepcopy(e.rpr_children["effectLst"]))
     return RunInfo("", sz / 100, face, e.rpr_attrs.get("b") in ("1", "true"),
-                   e.rpr_attrs.get("i") in ("1", "true"), rpr)
+                   e.rpr_attrs.get("i") in ("1", "true"), rpr, int_attr(rpr, "spc") / 100, rpr.get("cap") == "all")
 
 
 # ----------------------------------------------------------------------------- Autofit einrechnen

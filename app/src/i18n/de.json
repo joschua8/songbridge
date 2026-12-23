@@ -629,7 +629,16 @@
       "drop": "PowerPoint hierher ziehen",
       "dropHint": "oder klicken, um eine .pptx-Datei zu wählen",
       "busy": "{{name}} wird vorbereitet",
-      "report": "Bericht"
+      "report": "Bericht",
+      "fontsMissing_one": "Eine Schrift dieser PowerPoint fehlt auf diesem Computer",
+      "fontsMissing_other": "{{count}} Schriften dieser PowerPoint fehlen auf diesem Computer",
+      "fontMissing_one": "„{{name}}“ ist durch „{{replacement}}“ ersetzt (Folie {{slides}})",
+      "fontMissing_other": "„{{name}}“ ist durch „{{replacement}}“ ersetzt (Folien {{slides}})",
+      "fontsInstall": "Aus der PowerPoint installieren",
+      "fontsInstalling": "Schriften werden installiert",
+      "fontsInstalled": "Installiert: {{names}}. Falls ProPresenter gerade läuft, starte es vor dem Import neu.",
+      "fontsOnlySome": "Installierbar aus dieser Datei: {{names}}",
+      "fontsHint": "Der Text ist angepasst, sieht aber anders aus als im Original, und ProPresenter warnt davor nicht. Für das Original-Aussehen: Schrift installieren und die PowerPoint noch einmal vorbereiten."
     },
     "fonts": {
       "title": "Schriften prüfen und ersetzen",
