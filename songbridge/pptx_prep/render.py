@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 from .colors import RGBA, ColorContext
-from .ooxml import NS, Package, SlideChain, find, findall, int_attr, local, q
+from .ooxml import NS, SVG_NS, Package, SlideChain, find, findall, int_attr, local, q
 
 EMU_PER_PX_96 = 9525
 SS = 2  # Überabtastung für glatte Kanten von Masken
@@ -99,7 +99,7 @@ class Renderer:
             rid = blip.get(q("r:embed")) if blip is not None else None
             target = self.pkg.target(part, rid) if rid else None
             if not target:
-                svg = fill_el.find(".//{http://schemas.microsoft.com/office/drawing/2016/SVG/main}svgBlip")
+                svg = fill_el.find(".//{" + SVG_NS + "}svgBlip")
                 if svg is not None:
                     return Fill("unsupported", note="SVG-Grafik ohne Ersatzbild")
                 return Fill("unsupported", note="Bild ohne eingebettete Datei (verknüpft)")

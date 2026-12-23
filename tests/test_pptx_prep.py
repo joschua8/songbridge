@@ -817,3 +817,25 @@ def test_photo_rotation_is_not_applied_twice(tmp_path):
     cx, cy = round(6000000 / 9525), round(3500000 / 9525)
     assert _near(got.getpixel((cx, cy - 150)), (255, 0, 0), 20)     # links wird durch die Drehung oben
     assert _near(got.getpixel((cx, cy + 150)), (0, 0, 255), 20)
+
+
+def test_shape_fill_uses_png_instead_of_svg(tmp_path):
+    """Canva füllt Formen mit PNG + SVG; für PowerPoint/LibreOffice als Renderer bleibt nur das PNG. Bilder behalten SVG."""
+    from songbridge.pptx_prep.ooxml import SVG_NS, Package
+    from songbridge.pptx_prep.process import _use_fallback_images
+
+    src = _deck(tmp_path, lambda prs: prs.slides.add_slide(prs.slide_layouts[6]))
+    pkg = Package.load(src)
+    slide = pkg.slides()[0]
+    a, r = NS["a"], NS["r"]
+    blip = (f'<a:blip xmlns:a="{a}" xmlns:r="{r}" r:embed="rId8"><a:extLst><a:ext uri="svg">'
+            f'<v:svgBlip xmlns:v="{SVG_NS}" r:embed="rId9"/></a:ext></a:extLst></a:blip>')
+    only_svg = blip.replace(' r:embed="rId8"', "")
+    tree = pkg.xml(slide).find(".//p:spTree", NS)
+    for xml in (f'<p:sp><p:spPr><a:blipFill>{blip}</a:blipFill></p:spPr></p:sp>',
+                f'<p:sp><p:spPr><a:blipFill>{only_svg}</a:blipFill></p:spPr></p:sp>',
+                f'<p:pic><p:blipFill>{blip}</p:blipFill><p:spPr/></p:pic>'):
+        tree.append(etree.fromstring(xml.replace(">", f' xmlns:p="{_P}" xmlns:a="{a}">', 1)))
+    _use_fallback_images(pkg, [slide])
+    svg = [el.find(f".//{{{SVG_NS}}}svgBlip") is not None for el in list(tree)[-3:]]
+    assert svg == [False, True, True]

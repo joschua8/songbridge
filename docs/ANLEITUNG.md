@@ -244,8 +244,8 @@ Kopie (das Original bleibt unverändert):
   (z. B. bei Canva), wird eine etwa gleich breite Ersatzschrift gesucht. Sieht der Ersatz anders aus, zeigt SongBridge
   eine Warnung mit Schrift und Foliennummern, auch im Ablaufplan. ProPresenter selbst meldet das nicht. Für das
   Original-Aussehen die Schrift installieren und die PowerPoint noch einmal vorbereiten. Steckt die Schrift vollständig
-  in der PowerPoint und ist sie dafür freigegeben, geht das mit **Aus der PowerPoint installieren** direkt in der
-  Warnung. Am besten auf dem Rechner vorbereiten, auf dem ProPresenter läuft: SongBridge richtet sich nach dessen
+  in der PowerPoint und ist sie dafür freigegeben, fragt SongBridge vor dem Herunterladen: **Schriften installieren
+  und herunterladen** oder **Ohne Installation herunterladen**. Am besten auf dem Rechner vorbereiten, auf dem ProPresenter läuft: SongBridge richtet sich nach dessen
   Schriften.
 * **Umbrüche wie im Original:** Der Text soll nicht öfter umbrechen als in der PowerPoint und nie mitten im Wort. Das
   Feld wird dafür etwas breiter, sonst die Schrift kleiner. Text in Gruppen wird dazu aus der Gruppe geholt.

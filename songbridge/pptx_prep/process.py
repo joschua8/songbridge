@@ -27,7 +27,7 @@ from . import animations, backends, fit
 from .colors import ColorContext, rgb_to_hex
 from .embedded import EmbeddedFonts
 from .groups import flatten_text_groups
-from .ooxml import NS, REL_IMAGE, Package, SlideChain, find, findall, int_attr, local, q, set_child
+from .ooxml import NS, REL_IMAGE, SVG_NS, Package, SlideChain, find, findall, int_attr, local, q, set_child
 from .text import bake_autofit, effective_xfrm, has_text, materialize, ph_of, theme_fonts
 
 CONFIG_FILE = paths.DATA_DIR / "pptx_propresenter.json"
@@ -597,6 +597,7 @@ def _render(bg_pkg: Package, parts: list[str], numbers: list[int], W: int, H: in
     if choice in ("powerpoint", "libreoffice"):
         with tempfile.TemporaryDirectory(prefix="sb-bg-") as tmp:
             path = Path(tmp) / "hintergrund.pptx"
+            _use_fallback_images(bg_pkg, parts)
             bg_pkg.save(path)
             try:
                 imgs = (backends.render_powerpoint if choice == "powerpoint" else backends.render_libreoffice)(
@@ -611,6 +612,23 @@ def _render(bg_pkg: Package, parts: list[str], numbers: list[int], W: int, H: in
         for w in warnings.get(sr.number, []):
             sr.warnings.append(f"Python-Renderer: {w}")
     return imgs
+
+
+def _use_fallback_images(pkg: Package, parts: list[str]) -> None:
+    """SVG in Formfüllungen (Canva-Export) durch das mitgelieferte PNG ersetzen. Echte Bilder (p:pic) behalten ihr SVG.
+
+    Auf einem Rechner fehlten im fertigen Hintergrund genau die Formen, deren Füllung zusätzlich als SVG vorliegt."""
+    for part in {p for s in parts for p in SlideChain.of(pkg, s).parts()}:
+        for sppr in pkg.xml(part).iter(q("p:spPr")):
+            blip = find(sppr, "a:blipFill/a:blip")
+            if blip is None or not blip.get(q("r:embed")):
+                continue
+            lst = find(blip, "a:extLst")
+            for ext in list(lst if lst is not None else []):
+                if ext.find(f"{{{SVG_NS}}}svgBlip") is not None:
+                    lst.remove(ext)
+            if lst is not None and not len(lst):
+                blip.remove(lst)
 
 
 def _strip_text(sp) -> None:
