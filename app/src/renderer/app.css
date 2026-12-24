@@ -207,6 +207,13 @@ a { color: var(--accent-text); }
 .mrule { display: grid; grid-template-columns: 1.2fr 1fr 1fr 40px; gap: var(--space-xs); align-items: center; }
 .report { white-space: pre-wrap; font: var(--text-mono); font-size: 12px; margin: var(--space-xs) 0 0; }
 details > summary { cursor: pointer; }
+.pptx-diff { display: grid; gap: var(--space-xs); padding-top: var(--space-md); border-top: 1px solid var(--hairline); }
+.pptx-diff ul { margin: 0; padding-left: 18px; font: var(--text-body-sm); color: var(--ink-muted); overflow-wrap: anywhere; }
+.pptx-diff li.is-error { color: var(--danger); }
+.pptx-diff-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
+.pptx-diff figure { margin: 0; display: grid; gap: var(--space-xxs); }
+.pptx-diff figcaption { font: var(--text-caption); color: var(--ink-subtle); }
+.pptx-diff img { display: block; width: 100%; border: 1px solid var(--hairline-strong); }
 
 
 /* Update-Hinweis (02-design.md): unten rechts, surface-3, hairline-strong, ohne Schatten */

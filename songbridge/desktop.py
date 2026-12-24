@@ -35,7 +35,7 @@ READY_PREFIX = "SONGBRIDGE_READY "
 BUSY_PATH = "/api/desktop/busy"
 # Header, die die Oberfläche lesen darf (Dateiname, Export- und Playlist-Ergebnisse)
 EXPOSED_HEADERS = ("Content-Disposition", "X-Export-Failed", "X-Playlist-Notes", "X-Playlist-Items", "X-Report",
-                   "X-Missing-Fonts")
+                   "X-Missing-Fonts", "X-Check-Id")
 
 log = logging.getLogger("songbridge")
 
