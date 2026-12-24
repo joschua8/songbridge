@@ -640,7 +640,25 @@
       "fontsInstalling": "Schriften werden installiert",
       "fontsInstalled": "Installiert: {{names}}. Falls ProPresenter gerade läuft, starte es vor dem Import neu.",
       "fontsOnlySome": "Installierbar aus dieser Datei: {{names}}",
-      "fontsHint": "Der Text ist angepasst, sieht aber anders aus als im Original, und ProPresenter warnt davor nicht. Für das Original-Aussehen: Schrift installieren und die PowerPoint noch einmal vorbereiten."
+      "fontsHint": "Der Text ist angepasst, sieht aber anders aus als im Original, und ProPresenter warnt davor nicht. Für das Original-Aussehen: Schrift installieren und die PowerPoint noch einmal vorbereiten.",
+      "diffShow": "Abweichungen anzeigen",
+      "diffBusy": "Original und Ergebnis werden verglichen",
+      "diffTitle": "Abweichungen zum Original",
+      "diffFlagged_one": "{{count}} von {{total}} Folien ist auffällig",
+      "diffFlagged_other": "{{count}} von {{total}} Folien sind auffällig",
+      "diffNone": "Keine Folie ist auffällig",
+      "diffNotes_one": "Bei einer Folie gibt es nur Hinweise, zum Beispiel eine ersetzte Schrift.",
+      "diffNotes_other": "Bei {{count}} Folien gibt es nur Hinweise, zum Beispiel eine ersetzte Schrift.",
+      "diffAll": "Alle Folien zeigen",
+      "diffOnly": "Nur auffällige Folien",
+      "diffSlide": "Folie {{slide}}",
+      "diffOriginal": "Original-Folie {{original}}",
+      "diffStep": "Animationsschritt aus Original-Folie {{original}}",
+      "diffValue": "Abweichung {{value}}",
+      "diffBefore": "Vorher",
+      "diffAfter": "Nachher",
+      "diffNoEngine": "Vorher/Nachher-Bilder brauchen PowerPoint (Windows) oder LibreOffice auf diesem Computer.",
+      "diffLibreOffice": "Die Bilder sind mit LibreOffice gezeichnet. Manche Grafiken zeigt es schon im Original falsch, ProPresenter kann also anders aussehen."
     }
   },
   "settings": {

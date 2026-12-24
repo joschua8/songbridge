@@ -640,7 +640,25 @@
       "fontsInstalling": "Installing fonts",
       "fontsInstalled": "Installed: {{names}}. If ProPresenter is running, restart it before importing.",
       "fontsOnlySome": "Installable from this file: {{names}}",
-      "fontsHint": "The text was adjusted but looks different from the original, and ProPresenter does not warn about it. For the original look, install the font and prepare the PowerPoint again."
+      "fontsHint": "The text was adjusted but looks different from the original, and ProPresenter does not warn about it. For the original look, install the font and prepare the PowerPoint again.",
+      "diffShow": "Show differences",
+      "diffBusy": "Comparing original and result",
+      "diffTitle": "Differences from the original",
+      "diffFlagged_one": "{{count}} of {{total}} slides needs a look",
+      "diffFlagged_other": "{{count}} of {{total}} slides need a look",
+      "diffNone": "No slide needs a look",
+      "diffNotes_one": "One slide only has notes, for example a replaced font.",
+      "diffNotes_other": "{{count}} slides only have notes, for example a replaced font.",
+      "diffAll": "Show all slides",
+      "diffOnly": "Only slides that need a look",
+      "diffSlide": "Slide {{slide}}",
+      "diffOriginal": "Original slide {{original}}",
+      "diffStep": "Animation step of original slide {{original}}",
+      "diffValue": "Difference {{value}}",
+      "diffBefore": "Before",
+      "diffAfter": "After",
+      "diffNoEngine": "Before/after images need PowerPoint (Windows) or LibreOffice on this computer.",
+      "diffLibreOffice": "The images are drawn with LibreOffice. It shows some graphics wrong even in the original, so ProPresenter may look different."
     }
   },
   "settings": {
