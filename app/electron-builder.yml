@@ -12,6 +12,8 @@ files:
 extraResources:
   - from: ../dist/songbridge-backend
     to: backend
+# signiert die Mac-App ad hoc, sonst lehnt der eigene Updater sie ab
+afterPack: scripts/sign-mac.mjs
 publish:
   provider: github
   owner: joschua8
@@ -40,7 +42,7 @@ mac:
       arch: [arm64]
   icon: build/icon.png
   category: public.app-category.productivity
-  identity: "-"           # Ad-hoc-Signatur: kein Apple-Konto (Q3), Apple Silicon verlangt aber eine Signatur
+  identity: null          # kein Apple-Konto (Q3); ad hoc signiert scripts/sign-mac.mjs (afterPack)
   hardenedRuntime: false
   notarize: false
   artifactName: SongBridge-${version}-mac-${arch}.${ext}
