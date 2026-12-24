@@ -1,7 +1,7 @@
 import { spawn, execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createWriteStream, writeFileSync } from "node:fs";
-import { access, constants, mkdir, rm } from "node:fs/promises";
+import { access, constants, mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { load } from "js-yaml";
@@ -53,6 +53,12 @@ export function pickMacUpdate(release: Release, feed: MacFeed, current: string) 
 
 /** Pfad des laufenden .app-Bündels (…/SongBridge.app/Contents/MacOS/SongBridge -> …/SongBridge.app). */
 export const appBundlePath = (execPath: string) => resolve(execPath, "../../..");
+
+/**
+ * Löscht Dateien und Ordner über /bin/rm. Nicht mit fs.rm: Electron behandelt app.asar darin wie einen Ordner, lässt
+ * die Datei liegen und bricht mit ENOTEMPTY ab, sobald ein altes, entpacktes Update im Ordner steckt.
+ */
+const remove = (path: string) => run("/bin/rm", ["-rf", path]);
 
 /** Shell-Skript, das nach dem Beenden der App das .app-Bündel austauscht und sie optional neu öffnet. */
 export function swapScript(opts: { pid: number; current: string; next: string; trash: string; relaunch: boolean }): string {
@@ -122,7 +128,7 @@ export function macUpdater(opts: {
         return;
       }
       report({ state: "downloading", version: update.version, progress: 0 });
-      await rm(opts.cacheDir, { recursive: true, force: true });
+      await remove(opts.cacheDir);
       await mkdir(opts.cacheDir, { recursive: true });
       const zip = join(opts.cacheDir, "update.zip");
       const res = await opts.fetch(update.url);
@@ -145,7 +151,7 @@ export function macUpdater(opts: {
       const app = join(unpacked, "SongBridge.app");
       await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app]).catch(() => undefined);
       await run("/usr/bin/codesign", ["--verify", "--deep", app]);
-      await rm(zip, { force: true });
+      await remove(zip);
       staged = app;
       log(`Mac-Update ${update.version} bereit: ${app}`);
       report({ state: "ready", progress: 100 });

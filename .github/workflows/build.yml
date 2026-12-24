@@ -150,7 +150,8 @@ jobs:
           export SONGBRIDGE_DATA="$RUNNER_TEMP/songbridge-data"
           "./${{ matrix.app }}" --smoke-test
           cat "$SONGBRIDGE_DATA/logs/backend.log" || true
-      # Same steps as the updater in the installed app (app/src/main/updater/mac.ts): if this fails, no Mac could update.
+      # Same steps as the updater in the installed app (app/src/main/updater/mac.ts), then the updater itself: download,
+      # leftovers of a failed update, swapping the app. If this fails, no Mac could update.
       - name: Update package check (macOS)
         if: runner.os == 'macOS'
         working-directory: app
@@ -159,6 +160,7 @@ jobs:
           /usr/bin/ditto -x -k release/SongBridge-*-mac-arm64.zip "$RUNNER_TEMP/update"
           /usr/bin/codesign --verify --deep --verbose=2 "$RUNNER_TEMP/update/SongBridge.app"
           SONGBRIDGE_DATA="$RUNNER_TEMP/songbridge-update" "$RUNNER_TEMP/update/SongBridge.app/Contents/MacOS/SongBridge" --smoke-test
+          node scripts/test-mac-update.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: SongBridge-${{ matrix.name }}
