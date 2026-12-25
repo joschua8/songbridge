@@ -63,7 +63,7 @@ function ImportStep() {
   planRef.current = plan;
   const logBox = useRef<HTMLDivElement>(null);
 
-  const { setPipe } = app;
+  const { setPipe, bumpSync } = app;
   useEffect(() => {
     if (plan) {
       const n = plan.counts.new + plan.counts.changed;
@@ -87,7 +87,7 @@ function ImportStep() {
           setSummary(st.summary);
           if (st.summary) {
             await qc.invalidateQueries({ queryKey: KEYS.songs });
-            app.bumpSync();
+            bumpSync();
             if (planRef.current) setAfter(true); // Stand hat sich geändert -> neu prüfen lassen
             setPlan(null);
             setSel(new Set());
@@ -98,7 +98,7 @@ function ImportStep() {
         await new Promise((r) => setTimeout(r, 700));
       }
     } catch { /* nächster Versuch beim nächsten Import */ } finally { polling.current = false; }
-  }, [api, qc, app]);
+  }, [api, qc, bumpSync]); // nicht app: das ändert sich hier selbst und würde die Abfrage endlos neu starten
   useEffect(() => { void poll(); }, [poll]); // falls noch ein Import läuft
   useEffect(() => { const el = logBox.current; if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80) el.scrollTop = el.scrollHeight; }, [log]);
 
