@@ -19,9 +19,7 @@ import html
 import os
 import re
 import sys
-import tempfile
 import webbrowser
-import zipfile
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,16 +27,12 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from lxml import etree  # noqa: E402
-from PIL import Image, ImageChops, ImageStat  # noqa: E402
-
 from songbridge import fonts, pptx_prep  # noqa: E402
-from songbridge.pptx_prep import backends  # noqa: E402
-from songbridge.pptx_prep.ooxml import Package, findall, q  # noqa: E402
+from songbridge.pptx_prep import check  # noqa: E402
+from songbridge.pptx_prep.check import check_package, compare, renderer  # noqa: E402
 from songbridge.pptx_prep.report import short_lines  # noqa: E402
 
 THUMB_W = 640
-VISIBLE_DIFF = 12          # ab dieser mittleren Abweichung (0–255) gilt eine Folie als sichtbar anders
 
 
 @dataclass
@@ -66,137 +60,23 @@ class Check:
         return 1000 * len(self.errors) + 10 * len(self.notes) + worst
 
 
-# ------------------------------------------------------------------ Prüfungen (unabhängig von der Aufbereitung)
-
-
-def _norm(text: str) -> str:
-    return " ".join(text.replace("\u00a0", " ").replace("\u000b", " ").split())
-
-
-def slide_texts(root) -> set[str]:
-    """Alle Absätze einer Folie (Textfelder, Tabellen, Gruppen), Zeilenumbrüche als Leerzeichen."""
-    out = set()
-    for p in root.iter(q("a:p")):
-        text = "".join(" " if el.tag == q("a:br") else (el.text or "") for el in p.iter(q("a:t"), q("a:br")))
-        out.add(_norm(text))
-    return out - {""}
-
-
-def slide_map(count: int, splits: list) -> list[list[int]]:
-    """Originalfolie (Position) -> Nummern der Ergebnisfolien; animierte Folien werden zu mehreren."""
-    steps = {original: n for original, _first, n, *_ in splits}
-    out, number = [], 1
-    for original in range(1, count + 1):
-        n = steps.get(original, 1)
-        out.append(list(range(number, number + n)))
-        number += n
-    return out
-
-
-def check_package(path: Path) -> list[str]:
-    """Ist die Datei in sich heil (alles lesbar, kein Verweis ins Leere)?"""
-    errors = []
-    with zipfile.ZipFile(path) as z:
-        if bad := z.testzip():
-            return [f"Datei beschädigt: {bad}"]
-        names = z.namelist()
-        if len(names) != len(set(names)):
-            errors.append("Datei enthält Teile doppelt")
-        for n in names:
-            if n.endswith((".xml", ".rels")):
-                try:
-                    etree.fromstring(z.read(n))
-                except etree.XMLSyntaxError as exc:
-                    errors.append(f"{n} ist kein gültiges XML ({exc})")
-    if errors:
-        return errors
-    pkg = Package.load(path)
-    for part in pkg.slides():
-        errors += [f"{part} verweist auf fehlenden Teil {r.target}" for r in pkg.rels(part).values()
-                   if not r.external and not pkg.has(r.target)]
-    ids = [s.get("id") for s in findall(pkg.xml(pkg.presentation), "p:sldIdLst/p:sldId")]
-    if len(ids) != len(set(ids)):
-        errors.append("Folien-Nummern doppelt vergeben")
-    return errors
-
-
-def _boxes(root) -> dict[str, tuple[int, int, int, int]]:
-    out = {}
-    for sp in findall(root, "p:cSld/p:spTree/p:sp"):
-        off, ext, nv = (next(sp.iter(q(t)), None) for t in ("a:off", "a:ext", "p:cNvPr"))
-        if off is not None and ext is not None and nv is not None and slide_texts(sp) and ext.get("cx"):
-            x, y = int(off.get("x")), int(off.get("y"))
-            out[nv.get("id")] = (x, y, x + int(ext.get("cx")), y + int(ext.get("cy")))
-    return out
-
-
-def compare(src: Path, dst: Path, splits: list) -> list[str]:
-    """Original und Ergebnis vergleichen: Folienzahl, Text, Lage der Textfelder."""
-    a, b = Package.load(src), Package.load(dst)
-    before, after = a.slides(), b.slides()
-    mapping = slide_map(len(before), splits)
-    expected = sum(map(len, mapping))
-    if len(after) != expected:
-        return [f"{len(after)} Folien statt {expected}"]
-    cx, cy = b.slide_size()
-    tol = cx // 100
-    errors = []
-    for number, (part, results) in enumerate(zip(before, mapping), 1):
-        got = set().union(*(slide_texts(b.xml(after[r - 1])) for r in results))
-        errors += [f"Folie {number}: Text verloren: „{t[:80]}“" for t in sorted(slide_texts(a.xml(part)) - got)]
-        old = _boxes(a.xml(part))
-        for sid, (l, t, r, u) in _boxes(b.xml(after[results[-1] - 1])).items():
-            was = old.get(sid)
-            inside = was is None or (was[0] >= -tol and was[1] >= -tol and was[2] <= cx + tol and was[3] <= cy + tol)
-            # Unten darf das Feld einer Beschriftung etwas überstehen, ihr Text bleibt auf der Folie (fit.ensure_fits)
-            if inside and (l < -tol or t < -tol or r > cx + tol or u > cy * 1.1):
-                errors.append(f"Folie {results[-1]}: ein Textfeld ragt aus der Folie")
-    return errors
-
-
 # ------------------------------------------------------------------ Bilder
 
 
-def renderer() -> str:
-    return "powerpoint" if backends.powerpoint_available() else "libreoffice" if backends.find_soffice() else ""
-
-
-def render(path: Path, engine: str) -> dict[int, Image.Image]:
-    """Alle Folien als kleine Bilder; ausgeblendete werden dafür in einer Kopie sichtbar gemacht."""
-    pkg = Package.load(path)
-    for part in pkg.slides():
-        pkg.xml(part).attrib.pop("show", None)
-    cx, cy = pkg.slide_size()
-    with tempfile.TemporaryDirectory(prefix="sb-check-") as tmp:
-        copy = Path(tmp) / "folien.pptx"
-        pkg.save(copy)
-        fn = backends.render_powerpoint if engine == "powerpoint" else backends.render_libreoffice
-        return fn(copy, list(range(1, len(pkg.slides()) + 1)), THUMB_W, round(THUMB_W * cy / cx))
-
-
-def _contrast(im: Image.Image) -> float:
-    return ImageStat.Stat(im.convert("L")).stddev[0]
-
-
 def add_images(res: Check, src: Path, dst: Path, splits: list, folder: Path, engine: str) -> None:
-    before, after = render(src, engine), render(dst, engine)
+    pairs = check.image_pairs(src, dst, splits, engine, THUMB_W)
     folder.mkdir(parents=True, exist_ok=True)
-    for original, results in enumerate(slide_map(len(before), splits), 1):
-        result = results[-1]
-        a, b = before[original], after[result]
-        small = [im.convert("RGB").resize((160, 90)) for im in (a, b)]
-        pair = Pair(original, result, split=len(results) > 1,
-                    diff=round(sum(ImageStat.Stat(ImageChops.difference(*small)).mean) / 3, 1))
-        for im, kind in ((a, "vorher"), (b, "nachher")):
-            name = f"{kind}_{original:03}.jpg"
+    for p in pairs:
+        if not p.last:
+            continue
+        pair = Pair(p.original, p.result, split=p.split, diff=p.diff)
+        for im, kind in ((p.before, "vorher"), (p.after, "nachher")):
+            name = f"{kind}_{p.original:03}.jpg"
             im.save(folder / name, quality=80)
             setattr(pair, "before" if kind == "vorher" else "after", f"{quote(folder.parent.name)}/{quote(folder.name)}/{name}")
-        if not pair.split and _contrast(a) > 15 and _contrast(b) < 3:
-            res.errors.append(f"Folie {result} ist nach der Aufbereitung leer")
         res.pairs.append(pair)
-    changed = [p.result for p in res.pairs if not p.split and p.diff >= VISIBLE_DIFF]
-    if changed:
-        res.notes.append(f"Sieht deutlich anders aus als vorher: Folie {', '.join(map(str, changed))}")
+    for f in check.image_findings(pairs):
+        (res.errors if f.error else res.notes).append(str(f))
 
 
 # ------------------------------------------------------------------ Ablauf
@@ -218,13 +98,13 @@ def check_file(src: Path, name: str, dst: Path, images: Path, engine: str) -> Ch
     res.slides = len(rep.slides)
     if hashlib.sha256(src.read_bytes()).digest() != digest:
         res.errors.append("Originaldatei wurde verändert")
-    res.errors += check_package(dst)
+    broken = check_package(dst)
+    res.errors += broken
     if not res.errors:
-        res.errors += compare(src, dst, rep.splits)
-    res.errors += [f"Folie {s.number}: Text in „{box}“ passt nicht ins Feld"
-                   for s in rep.slides for box, _factor, fits in s.shrunk if not fits]
+        res.errors += map(str, compare(src, dst, rep.splits))
+    res.errors += map(str, check.not_fitting(rep))
     res.notes += [x for x in short_lines(rep) if "passt auch verkleinert nicht" not in x]
-    if engine and not any("XML" in e or "beschädigt" in e for e in res.errors):
+    if engine and not broken:
         try:
             add_images(res, src, dst, rep.splits, images, engine)
         except Exception as exc:  # noqa: BLE001

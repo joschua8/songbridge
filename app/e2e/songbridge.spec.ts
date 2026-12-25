@@ -131,6 +131,10 @@ print("null")`, join(repo, "tests", "make_stolpersteine.py"), deck);
 from check_pptx import check_package
 print(json.dumps(check_package(Path(sys.argv[1]))))`, out)).toEqual([]);
 
+  // Vergleich mit dem Original (Bilder nur, wenn PowerPoint oder LibreOffice da ist)
+  await page.getByRole("button", { name: "Abweichungen anzeigen" }).click();
+  await expect(page.getByRole("region", { name: "Abweichungen zum Original" })).toBeVisible({ timeout: 90_000 });
+
   // Kaputte Datei: verständliche Meldung statt Absturz
   await page.locator('input[type="file"][accept=".pptx"]').setInputFiles({ name: "kaputt.pptx", mimeType: "application/octet-stream", buffer: Buffer.from("x") });
   await expect(page.locator(".ui-notice.is-error")).toBeVisible();

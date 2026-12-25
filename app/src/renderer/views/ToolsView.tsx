@@ -6,7 +6,7 @@ import { Button, TextField } from "../../design-system/components";
 import { Dropzone, Notice, Progress, Select, Spinner } from "../../ui";
 import { ApiError, headerJson, saveResponse } from "../api/client";
 import { KEYS, useApi } from "../api/hooks";
-import type { ToolInfo, YoutubeJob } from "../api/types";
+import type { PptxCheck, ToolInfo, YoutubeJob } from "../api/types";
 import { Page } from "../Shell";
 import { errText } from "./common";
 
@@ -171,11 +171,13 @@ export function PptxTool() {
 
   const save = async (f: File, r: Response, missing: MissingFont[], installed: string[]) => {
     const report = decodeURIComponent(r.headers.get("X-Report") || "");
+    const checkId = r.headers.get("X-Check-Id");
     const { name } = await saveResponse(r, f.name.replace(/\.pptx$/i, "") + "_propresenter.pptx");
     setRes(<>
       {installed.length > 0 && <Notice kind="ok">{t("tools.pptx.fontsInstalled", { names: installed.join(", ") })}</Notice>}
       {missing.length > 0 && <Notice kind="warn"><MissingFonts missing={missing} /><div>{t("tools.pptx.fontsHint")}</div></Notice>}
       <Notice kind="ok">{t("tools.done", { name })}</Notice>
+      {checkId && <PptxDiff key={checkId} id={checkId} />}
       {report && <details open><summary>{t("tools.pptx.report")}</summary><pre className="report">{report}</pre></details>}
     </>);
   };
@@ -230,6 +232,65 @@ export function PptxTool() {
       {res}
     </section>
   );
+}
+
+/** Vorher/Nachher der Folien, die beim Vergleich mit dem Original auffallen (Fehler, sichtbar anders, stark verkleinert); auf Wunsch alle. */
+function PptxDiff({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const fail = useToolError();
+  const [data, setData] = useState<PptxCheck | null>(null);
+  const [state, setState] = useState<ReactNode>(null);
+  const [all, setAll] = useState(false);
+  const load = async () => {
+    setState(<Spinner>{t("tools.pptx.diffBusy")}</Spinner>);
+    try {
+      setData(await api.json<PptxCheck>(`/api/pptx/check/${encodeURIComponent(id)}`));
+      setState(null);
+    } catch (err) { setState(<>{fail(err)}<ShowButton onClick={load} /></>); }
+  };
+  if (!data) return <div className="stack">{state ?? <ShowButton onClick={load} />}</div>;
+
+  const flagged = data.slides.filter((s) => s.flagged);
+  const notes = data.slides.filter((s) => !s.flagged && s.findings.length > 0).length;
+  return (
+    <section className="stack" aria-label={t("tools.pptx.diffTitle")}>
+      <div className="row">
+        <b>{flagged.length ? t("tools.pptx.diffFlagged", { count: flagged.length, total: data.slides.length }) : t("tools.pptx.diffNone")}</b>
+        <span className="spacer" />
+        {flagged.length < data.slides.length && <Button variant="secondary" onClick={() => setAll(!all)}>{t(all ? "tools.pptx.diffOnly" : "tools.pptx.diffAll")}</Button>}
+      </div>
+      {notes > 0 && !all && <p className="caption">{t("tools.pptx.diffNotes", { count: notes })}</p>}
+      {data.general.length > 0 && <Notice kind="error"><ul>{data.general.map((x) => <li key={x}>{x}</li>)}</ul></Notice>}
+      {data.problem && <Notice kind="warn">{data.problem}</Notice>}
+      {data.fontsBefore.length > 0 && <Notice kind="warn">{t("tools.pptx.diffFontsBefore", { names: data.fontsBefore.join(", "), count: data.fontsBefore.length })}</Notice>}
+      {!data.engine && <Notice>{t("tools.pptx.diffNoEngine")}</Notice>}
+      {data.engine === "libreoffice" && !data.problem && <p className="caption">{t("tools.pptx.diffLibreOffice")}</p>}
+      {(all ? data.slides : flagged).map((s) => (
+        <article key={s.slide} className="pptx-diff">
+          <div className="row">
+            <b>{t("tools.pptx.diffSlide", { slide: s.slide })}</b>
+            <span className="caption">{[
+              t(s.split ? "tools.pptx.diffStep" : "tools.pptx.diffOriginal", { original: s.original }),
+              s.diff !== null && !s.split ? t("tools.pptx.diffValue", { value: s.diff }) : "",
+            ].filter(Boolean).join(" · ")}</span>
+          </div>
+          {s.findings.length > 0 && <ul>{s.findings.map((f, i) => <li key={i} className={f.error ? "is-error" : undefined}>{f.text}</li>)}</ul>}
+          {s.before && s.after && (
+            <div className="pptx-diff-pair">
+              <figure><figcaption>{t("tools.pptx.diffBefore")}</figcaption><img src={s.before} alt={`${t("tools.pptx.diffBefore")}, ${t("tools.pptx.diffOriginal", { original: s.original })}`} /></figure>
+              <figure><figcaption>{t("tools.pptx.diffAfter")}</figcaption><img src={s.after} alt={`${t("tools.pptx.diffAfter")}, ${t("tools.pptx.diffSlide", { slide: s.slide })}`} /></figure>
+            </div>
+          )}
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function ShowButton({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation();
+  return <div><Button variant="secondary" onClick={onClick}>{t("tools.pptx.diffShow")}</Button></div>;
 }
 
 function MissingFonts({ missing }: { missing: MissingFont[] }) {

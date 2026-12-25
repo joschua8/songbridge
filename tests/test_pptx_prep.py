@@ -858,3 +858,64 @@ def test_missing_svg_package_is_reported(monkeypatch):
     monkeypatch.setitem(sys.modules, "resvg_py", None)
     with pytest.raises(RuntimeError, match="requirements.txt"):
         svg_bitmap(b"<svg/>", (10, 10))
+
+
+def test_renamed_font_is_a_valid_file(some_font):
+    """Prüfsummen müssen stimmen, sonst weisen Windows und macOS die Schrift ab."""
+    import io
+    import struct
+    from pathlib import Path
+
+    from PIL import ImageFont
+
+    data = fonts.renamed(Path(fonts.font_file(some_font)[0]).read_bytes(), "Geheimschrift Fett", "bold")
+    names = fonts._names(fonts._table(data, "name"))
+    assert (names[1], names[2], names[4]) == ("Geheimschrift Fett", "Bold", "Geheimschrift Fett Bold")
+    assert sum(struct.unpack(f">{len(data) // 4}I", data)) & 0xFFFFFFFF == 0xB1B0AFBA
+    assert ImageFont.truetype(io.BytesIO(data), 20).getlength("Amen") > 0
+
+
+def test_before_image_uses_the_embedded_font(tmp_path, some_font):
+    """„Vorher“ ist das Original: Die eingebettete Schrift gilt im Bild, auch wenn sie hier nicht installiert ist."""
+    from pathlib import Path
+
+    from PIL import ImageChops, ImageStat
+
+    from songbridge.pptx_prep import backends, check
+    if not backends.find_soffice():
+        pytest.skip("braucht LibreOffice")
+    # Schrift mit unverwechselbar breiten Zeichen: Festbreite statt des üblichen Ersatzes
+    mono = next((f for f in ("DejaVu Sans Mono", "Liberation Mono", "Courier New") if fonts.is_installed(f)), None)
+    if not mono or fonts.font_file(mono)[1]:
+        pytest.skip("keine Festbreitenschrift als einzelne Datei")
+
+    def deck(name, typeface):
+        (tmp_path / name).mkdir()
+
+        def build(prs):
+            box = _snug_box(prs.slides.add_slide(prs.slide_layouts[6]).shapes, "Willkommen iiii", 1000000)
+            box.text_frame.paragraphs[0].runs[0].font.name = typeface
+        return _deck(tmp_path / name, build)
+
+    secret, plain, without = deck("a", "Geheimschrift"), deck("b", mono), deck("c", "Geheimschrift")
+    _embed_font(secret, "Geheimschrift", Path(fonts.font_file(mono)[0]).read_bytes())
+    shown, want, wrong = (check.render(p, "libreoffice", 640)[1] for p in (secret, plain, without))
+
+    def off(a, b):
+        return sum(ImageStat.Stat(ImageChops.difference(a, b)).mean)
+    assert off(shown, want) < off(wrong, want) / 5
+
+
+def test_fonts_missing_in_the_before_image_are_named(tmp_path, some_font):
+    from pathlib import Path
+
+    from songbridge.pptx_prep import Options, check, prepare
+
+    def build(prs):
+        shapes = prs.slides.add_slide(prs.slide_layouts[6]).shapes
+        for y, name in ((1000000, "Geheimschrift"), (3000000, "Unbekannt")):
+            _snug_box(shapes, "Willkommen", y).text_frame.paragraphs[0].runs[0].font.name = name
+    src = _deck(tmp_path, build)
+    _embed_font(src, "Geheimschrift", Path(fonts.font_file(some_font)[0]).read_bytes())
+    rep = prepare(src, tmp_path / "x.pptx", Options(renderer="python"), log=lambda m: None)
+    assert check.fonts_missing_before(src, rep, "libreoffice") == ["Unbekannt"]

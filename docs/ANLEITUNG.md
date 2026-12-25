@@ -264,6 +264,14 @@ Kopie (das Original bleibt unverändert):
   Schrift, sichtbar ersetzte Schriften, Grafik jetzt hinter Text …), darunter eine knappe Liste, was
   automatisch erledigt wurde.
 
+* **Abweichungen anzeigen:** Nach dem Vorbereiten vergleicht dieser Knopf das Ergebnis mit dem Original und zeigt die
+  auffälligen Folien vorher/nachher nebeneinander, Fehler zuerst: verlorener Text, Textfeld außerhalb der Folie, Text
+  passt nicht, Schrift stark verkleinert, sichtbar anderes Aussehen. **Alle Folien zeigen** blendet auch die übrigen
+  ein, samt Hinweisen wie ersetzten Schriften. Bilder
+  brauchen PowerPoint (Windows) oder LibreOffice, ohne stehen nur die Befunde da. „Vorher“ ist immer deine
+  Original-PowerPoint, mit den darin eingebetteten Schriften. Fehlt eine Schrift ganz, steht das über den Bildern. Es ist ein Vergleich in PowerPoint
+  bzw. LibreOffice, nicht in ProPresenter.
+
 **Gerendert** wird unter Windows mit PowerPoint (am originalgetreuesten, PowerPoint muss installiert sein), sonst
 mit einem eingebauten Python-Renderer. Was der nicht kann (z. B. EMF-Vektorgrafiken), bleibt als eigenes Element
 erhalten und steht im Bericht.

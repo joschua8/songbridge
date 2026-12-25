@@ -211,4 +211,6 @@ measured with a safety margin for ProPresenter (max. 85 % of the box height, 95 
 "no wrap" boxes get a fitting width, table rows grow with their content, and only then is the font shrunk (down to
 50 %). Slides with click animations are split into one slide per click step, each showing what is visible after
 that click (`"split_animations": false` turns this off). A German report lists replaced fonts, merged slides, animations and warnings.
+**Show differences** then compares the result with the original and shows the slides that need a look before/after, side
+by side (images need PowerPoint on Windows or LibreOffice).
 Command line: `python -m songbridge.pptx_prep file.pptx [--renderer powerpoint|libreoffice|python] [--font-dir DIR]`.

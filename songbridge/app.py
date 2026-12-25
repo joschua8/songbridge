@@ -24,6 +24,7 @@ import shutil
 import sys
 import threading
 import time
+import uuid
 import zipfile
 from datetime import date, timedelta
 from pathlib import Path
@@ -987,12 +988,19 @@ def fonts_install():
     return jsonify({"installed": done})
 
 
+# Zuletzt vorbereitete PowerPoints (Ordner, Original, Ergebnis, Bericht) für „Abweichungen anzeigen“, älteste zuerst.
+# Der Ordner löscht sich, sobald ihn niemand mehr benutzt (auch eine noch laufende Prüfung nicht).
+_prepared: dict[str, tuple] = {}
+_PREPARED_LIMIT = 3
+_check_lock = threading.Lock()
+
+
 @app.post("/api/pptx/propresenter")
 def pptx_for_propresenter():
     """PowerPoint für den ProPresenter-Import vorbereiten (Hintergrund je Folie als ein Bild, Text bleibt
     bearbeitbar, fehlende Schriften ersetzt und eingepasst). Download: <Name>_propresenter.pptx.
     Header X-Report: URL-codierter Bericht (Text, Deutsch); X-Missing-Fonts: URL-codiertes JSON
-    [{name, replacement, slides, installable}] der sichtbar ersetzten Schriften."""
+    [{name, replacement, slides, installable}] der sichtbar ersetzten Schriften; X-Check-Id: für /api/pptx/check."""
     from songbridge import pptx_prep
     f = request.files.get("file")
     if f is None or not f.filename:
@@ -1003,23 +1011,40 @@ def pptx_for_propresenter():
     opts = pptx_prep.Options.load()
     if not opts.font_map:
         opts.font_map = fonts.load_overrides()
-    with tempfile.TemporaryDirectory(prefix="propresenter-") as tmp:
-        src = Path(tmp) / name
-        f.save(src)
-        dst = pptx_prep.output_path(src, opts)
-        try:
-            rep = pptx_prep.prepare(src, dst, opts, log=lambda m: None)
-        except (zipfile.BadZipFile, KeyError) as exc:
-            return error("pptx.brokenDetail", error=exc)
-        except Exception as exc:  # noqa: BLE001 – verständliche Meldung statt 500
-            return error("pptx.failed", 500, error=exc)
-        body = dst.read_bytes()
+    folder = tempfile.TemporaryDirectory(prefix="propresenter-", ignore_cleanup_errors=True)
+    src = Path(folder.name) / name
+    f.save(src)
+    dst = pptx_prep.output_path(src, opts)
+    try:
+        rep = pptx_prep.prepare(src, dst, opts, log=lambda m: None)
+    except (zipfile.BadZipFile, KeyError) as exc:
+        return error("pptx.brokenDetail", error=exc)
+    except Exception as exc:  # noqa: BLE001 – verständliche Meldung statt 500
+        return error("pptx.failed", 500, error=exc)
+    body = dst.read_bytes()
+    check_id = uuid.uuid4().hex
+    _prepared[check_id] = (folder, src, dst, rep)
+    for old in list(_prepared)[:-_PREPARED_LIMIT]:
+        _prepared.pop(old, None)
     resp = send_file(io.BytesIO(body), mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation",
                      as_attachment=True, download_name=dst.name)
     resp.headers["X-Report"] = quote(rep.text())
     resp.headers["X-Missing-Fonts"] = quote(json.dumps(
         [{k: m[k] for k in ("name", "replacement", "slides", "installable")} for m in rep.missing], ensure_ascii=False))
+    resp.headers["X-Check-Id"] = check_id
     return resp
+
+
+@app.get("/api/pptx/check/<check_id>")
+def pptx_check(check_id: str):
+    """Vorbereitete PowerPoint mit dem Original vergleichen (pptx_prep/check.py): je Folie Befunde und Bilder."""
+    from songbridge.pptx_prep import check
+    entry = _prepared.get(check_id)
+    if entry is None:
+        return error("pptxCheck.gone", 410)
+    _folder, src, dst, rep = entry
+    with _check_lock:
+        return jsonify(check.to_json(check.run(src, dst, rep), rep))
 
 
 # ------------------------------------------------------------------------ Import
