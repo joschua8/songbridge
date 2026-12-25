@@ -655,8 +655,10 @@
       "diffOriginal": "Original slide {{original}}",
       "diffStep": "Animation step of original slide {{original}}",
       "diffValue": "Difference {{value}}",
-      "diffBefore": "Before",
-      "diffAfter": "After",
+      "diffBefore": "Before: original PowerPoint",
+      "diffAfter": "After: prepared for ProPresenter",
+      "diffFontsBefore_one": "The before image also shows a replacement font, because this font is missing here: {{names}}. The original may look different in PowerPoint.",
+      "diffFontsBefore_other": "The before image also shows replacement fonts, because these fonts are missing here: {{names}}. The original may look different in PowerPoint.",
       "diffNoEngine": "Before/after images need PowerPoint (Windows) or LibreOffice on this computer.",
       "diffLibreOffice": "The images are drawn with LibreOffice. It shows some graphics wrong even in the original, so ProPresenter may look different."
     }

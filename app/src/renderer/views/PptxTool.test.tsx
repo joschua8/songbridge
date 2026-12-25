@@ -62,7 +62,7 @@ describe("PowerPoint vorbereiten: Abweichungen anzeigen", () => {
 
   it("zeigt erst die auffälligen Folien, auf Wunsch alle", async () => {
     file.mockResolvedValueOnce(done());
-    json.mockResolvedValueOnce({ engine: "powerpoint", problem: "", general: [], slides: [slide(2, [{ text: "Text verloren: „Amen“", error: true }]), { ...slide(1, [{ text: "Schrift ersetzt", error: false }]), flagged: false }] });
+    json.mockResolvedValueOnce({ engine: "powerpoint", problem: "", fontsBefore: ["Kelpt"], general: [], slides: [slide(2, [{ text: "Text verloren: „Amen“", error: true }]), { ...slide(1, [{ text: "Schrift ersetzt", error: false }]), flagged: false }] });
     drop();
     const button = await screen.findByText("Abweichungen anzeigen");
     expect(json).not.toHaveBeenCalled();
@@ -71,6 +71,7 @@ describe("PowerPoint vorbereiten: Abweichungen anzeigen", () => {
     expect(json).toHaveBeenCalledWith("/api/pptx/check/abc");
     expect(screen.getByText("1 von 2 Folien ist auffällig")).toBeTruthy();
     expect(screen.getAllByRole("img")).toHaveLength(2);
+    expect(screen.getByText(/Vorher-Bild.*Kelpt/)).toBeTruthy();
     expect(screen.getByText(/Bei einer Folie gibt es nur Hinweise/)).toBeTruthy();
     expect(screen.queryByText("Schrift ersetzt")).toBeNull();
     fireEvent.click(screen.getByText("Alle Folien zeigen"));
@@ -79,7 +80,7 @@ describe("PowerPoint vorbereiten: Abweichungen anzeigen", () => {
 
   it("nennt die Befunde auch ohne Programm für die Bilder", async () => {
     file.mockResolvedValueOnce(done());
-    json.mockResolvedValueOnce({ engine: "", problem: "", general: [], slides: [{ ...slide(1, [{ text: "Ein Textfeld ragt aus der Folie", error: true }]), diff: null, before: "", after: "" }] });
+    json.mockResolvedValueOnce({ engine: "", problem: "", fontsBefore: [], general: [], slides: [{ ...slide(1, [{ text: "Ein Textfeld ragt aus der Folie", error: true }]), diff: null, before: "", after: "" }] });
     drop();
     fireEvent.click(await screen.findByText("Abweichungen anzeigen"));
     await screen.findByText("Ein Textfeld ragt aus der Folie");

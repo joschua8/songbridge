@@ -16,9 +16,10 @@ from pathlib import Path
 from lxml import etree
 from PIL import Image, ImageChops, ImageStat
 
-from songbridge import i18n
+from songbridge import fonts, i18n
 
 from . import backends
+from .embedded import EmbeddedFonts
 from .ooxml import Package, findall, q
 from .report import STRONG_SHRINK
 
@@ -166,16 +167,49 @@ def renderer() -> str:
 
 
 def render(path: Path, engine: str, width: int) -> dict[int, Image.Image]:
-    """Alle Folien als kleine Bilder; ausgeblendete werden dafür in einer Kopie sichtbar gemacht."""
+    """Alle Folien als kleine Bilder; ausgeblendete werden dafür in einer Kopie sichtbar gemacht.
+
+    Eingebettete Schriften, die hier fehlen, bekommt LibreOffice für diesen Lauf dazu: Es liest sie nicht selbst und
+    würde das Original sonst mit Ersatzschrift und falschen Umbrüchen zeigen. PowerPoint benutzt sie von sich aus."""
     pkg = Package.load(path)
     for part in pkg.slides():
         pkg.xml(part).attrib.pop("show", None)
+    if engine == "libreoffice":
+        _loosen_text_boxes(pkg)
     cx, cy = pkg.slide_size()
     with tempfile.TemporaryDirectory(prefix="sb-check-") as tmp:
         copy = Path(tmp) / "folien.pptx"
         pkg.save(copy)
-        fn = backends.render_powerpoint if engine == "powerpoint" else backends.render_libreoffice
-        return fn(copy, list(range(1, len(pkg.slides()) + 1)), width, round(width * cy / cx))
+        numbers, height = list(range(1, len(pkg.slides()) + 1)), round(width * cy / cx)
+        if engine == "powerpoint":
+            return backends.render_powerpoint(copy, numbers, width, height)
+        with fonts.temporary(EmbeddedFonts(pkg).missing_files()) as env:
+            return backends.render_libreoffice(copy, numbers, width, height, env)
+
+
+def _loosen_text_boxes(pkg: Package) -> None:
+    """Textfelder 0,5 % breiter (unsichtbar wenig): Canva macht sie auf den Punkt genau so breit wie den Text, und
+    LibreOffice bricht dann durch Rundung um, wo PowerPoint noch in eine Zeile setzt."""
+    for part in pkg.slides():
+        for sp in pkg.xml(part).iter(q("p:sp")):
+            off, ext = (next(sp.iter(q(t)), None) for t in ("a:off", "a:ext"))
+            if off is None or ext is None or not ext.get("cx") or not slide_texts(sp):
+                continue
+            extra = int(ext.get("cx")) // 200
+            off.set("x", str(int(off.get("x")) - extra // 2))
+            ext.set("cx", str(int(ext.get("cx")) + extra))
+
+
+def fonts_missing_before(src: Path, rep, engine: str) -> list[str]:
+    """Schriften, mit denen auch das Vorher-Bild nicht stimmt: hier nicht installiert und nicht aus der Datei nutzbar."""
+    pkg = Package.load(src)
+    embedded = EmbeddedFonts(pkg)
+    families = {fonts.norm_family(m["name"]) for m in rep.missing}
+    used = {el.get("typeface", "") for name in pkg.order if name.endswith(".xml") and
+            name.startswith(("ppt/slides/slide", "ppt/slideLayouts/slide", "ppt/slideMasters/slide", "ppt/theme/theme"))
+            for el in pkg.xml(name).iter(q("a:latin"))}
+    return sorted(f for f in used if fonts.norm_family(f) in families and not fonts.is_installed(f)
+                  and not (f in embedded.typefaces if engine == "powerpoint" else embedded.readable(f)))
 
 
 def _contrast(im: Image.Image) -> float:
@@ -218,6 +252,7 @@ class Result:
     findings: list[Finding]
     pairs: list[Pair] = field(default_factory=list)
     engine: str = ""
+    fonts_before: list[str] = field(default_factory=list)   # fehlen auch im Vorher-Bild
     problem: str = ""      # warum es keine Bilder gibt, obwohl ein Programm dafür da ist
 
 
@@ -231,6 +266,7 @@ def run(src: Path, dst: Path, rep, width: int = 960) -> Result:
     if engine:
         try:
             res.pairs = image_pairs(src, dst, rep.splits, engine, width)
+            res.fonts_before = fonts_missing_before(src, rep, engine)
         except Exception as exc:  # noqa: BLE001 – Bilder sind eine Zugabe, die Befunde gelten trotzdem
             res.problem = i18n.t("pptxCheck.noImages", error=exc)
         res.findings += image_findings(res.pairs)
@@ -263,5 +299,5 @@ def to_json(res: Result, rep) -> dict:
                        "before": _data_url(p.before) if p else "", "after": _data_url(p.after) if p else ""})
     slides.sort(key=lambda x: (not any(f["error"] for f in x["findings"]), not x["flagged"], not x["findings"], x["split"],
                                -(x["diff"] or 0), x["slide"]))
-    return {"engine": res.engine, "problem": res.problem, "slides": slides,
+    return {"engine": res.engine, "problem": res.problem, "fontsBefore": res.fonts_before, "slides": slides,
             "general": [f.text for f in res.findings if f.slide is None]}

@@ -117,5 +117,5 @@ export interface DupesDeleteResult { moved: string[]; failed: string[]; backup: 
 
 export interface ToolInfo { ytdlp: boolean; ffmpeg: boolean; soffice: boolean }
 export interface PptxSlideCheck { slide: number; original: number; split: boolean; diff: number | null; flagged: boolean; findings: { text: string; error: boolean }[]; before: string; after: string }
-export interface PptxCheck { engine: "powerpoint" | "libreoffice" | ""; problem: string; general: string[]; slides: PptxSlideCheck[] }
+export interface PptxCheck { engine: "powerpoint" | "libreoffice" | ""; problem: string; fontsBefore: string[]; general: string[]; slides: PptxSlideCheck[] }
 export interface YoutubeJob { id: string; status: "queued" | "running" | "done" | "error"; progress?: number; title?: string; filename?: string; error?: string; speed?: string; eta?: string }

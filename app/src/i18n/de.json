@@ -655,8 +655,10 @@
       "diffOriginal": "Original-Folie {{original}}",
       "diffStep": "Animationsschritt aus Original-Folie {{original}}",
       "diffValue": "Abweichung {{value}}",
-      "diffBefore": "Vorher",
-      "diffAfter": "Nachher",
+      "diffBefore": "Vorher: Original-PowerPoint",
+      "diffAfter": "Nachher: für ProPresenter vorbereitet",
+      "diffFontsBefore_one": "Auch das Vorher-Bild zeigt eine Ersatzschrift, weil diese Schrift hier fehlt: {{names}}. In PowerPoint kann das Original anders aussehen.",
+      "diffFontsBefore_other": "Auch das Vorher-Bild zeigt Ersatzschriften, weil diese Schriften hier fehlen: {{names}}. In PowerPoint kann das Original anders aussehen.",
       "diffNoEngine": "Vorher/Nachher-Bilder brauchen PowerPoint (Windows) oder LibreOffice auf diesem Computer.",
       "diffLibreOffice": "Die Bilder sind mit LibreOffice gezeichnet. Manche Grafiken zeigt es schon im Original falsch, ProPresenter kann also anders aussehen."
     }

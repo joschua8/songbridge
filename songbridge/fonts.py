@@ -16,9 +16,12 @@ import os
 import re
 import struct
 import sys
+import tempfile
 import threading
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from songbridge import paths
 
@@ -883,3 +886,107 @@ def _register_windows(path: Path, rec: dict, ext: str) -> None:
     ctypes.windll.gdi32.AddFontResourceW(str(path))
     # WM_FONTCHANGE an alle Fenster, höchstens 1 s je Fenster warten
     ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001D, 0, 0, 0x0002, 1000, None)
+
+
+# ------------------------------------------------------------------ Schriften nur für einen Augenblick
+
+
+_STYLES = {"regular": "Regular", "bold": "Bold", "italic": "Italic", "boldItalic": "Bold Italic"}
+
+
+def renamed(data: bytes, family: str, style: str = "regular") -> bytes:
+    """Schriftdatei unter dem Namen, den die Präsentation benutzt: „Kelpt Bold“ steckt in der Datei als Familie „Kelpt“,
+    Schnitt „Bold“, und würde sonst nicht gefunden. Nur für temporary(), nicht zum Installieren."""
+    sub = _STYLES[style]
+    full = family if style == "regular" else f"{family} {sub}"
+    post = re.sub(r"[^A-Za-z0-9-]+", "", full.replace(" ", "-")) or "Schrift"
+    names = {1: family, 2: sub, 3: f"SongBridge {full}", 4: full, 6: post}
+    records, strings = b"", b""
+    for platform, enc, lang, codec in ((1, 0, 0, _MAC_ROMAN), (3, 1, 0x409, "utf-16-be")):
+        for nid, text in names.items():
+            raw = text.encode(codec, "replace")
+            records += struct.pack(">HHHHHH", platform, enc, lang, nid, len(raw), len(strings))
+            strings += raw
+    count = len(records) // 12
+    tables = {tag: data[off:off + ln] for tag, (off, ln) in _read_tables(io.BytesIO(data), 0).items()}
+    tables["name"] = struct.pack(">HHH", 0, count, 6 + len(records)) + records + strings
+    tables.pop("DSIG", None)          # Signatur gilt für die geänderte Datei nicht mehr
+    if "head" in tables:
+        tables["head"] = tables["head"][:8] + bytes(4) + tables["head"][12:]
+
+    def checksum(raw: bytes) -> int:
+        raw += bytes(-len(raw) % 4)
+        return sum(struct.unpack(f">{len(raw) // 4}I", raw)) & 0xFFFFFFFF
+
+    n = len(tables)
+    power = n.bit_length() - 1
+    directory = data[:4] + struct.pack(">HHHH", n, 16 << power, power, 16 * n - (16 << power))
+    body, pos, head_at = b"", 12 + 16 * n, None
+    for tag, raw in sorted(tables.items()):
+        if tag == "head":
+            head_at = pos + len(body)
+        directory += struct.pack(">4sIII", tag.encode("latin-1"), checksum(raw), pos + len(body), len(raw))
+        body += raw + bytes(-len(raw) % 4)
+    out = directory + body
+    if head_at is not None:
+        out = out[:head_at + 8] + struct.pack(">I", (0xB1B0AFBA - checksum(out)) & 0xFFFFFFFF) + out[head_at + 12:]
+    return out
+
+
+@contextmanager
+def temporary(files: list[bytes]):
+    """Schriften nur für die Dauer des Blocks bereitstellen, ohne sie zu installieren. Liefert die Umgebungsvariablen
+    für Programme, die sie benutzen sollen. Windows und macOS melden sie dazu bis zum Ende des Blocks an."""
+    env = dict(os.environ)
+    if not files:
+        yield env
+        return
+    with tempfile.TemporaryDirectory(prefix="sb-schriften-", ignore_cleanup_errors=True) as tmp:
+        paths_ = []
+        for n, data in enumerate(files):
+            path = Path(tmp) / f"{n}{'.otf' if data[:4] == b'OTTO' else '.ttf'}"
+            path.write_bytes(data)
+            paths_.append(path)
+        done = []
+        try:
+            if sys.platform.startswith("win"):
+                import ctypes
+                done = [f for f in paths_ if ctypes.windll.gdi32.AddFontResourceW(str(f))]
+            elif sys.platform == "darwin":
+                done = [f for f in paths_ if _mac_session_font(f, True)]
+            else:
+                base = os.environ.get("FONTCONFIG_FILE") or "/etc/fonts/fonts.conf"
+                conf = Path(tmp) / "fonts.conf"
+                conf.write_text(f'<?xml version="1.0"?><fontconfig><include ignore_missing="yes">{escape(base)}</include>'
+                                f"<dir>{escape(tmp)}</dir></fontconfig>", encoding="utf-8")
+                env["FONTCONFIG_FILE"] = str(conf)
+            yield env
+        finally:
+            for f in done:
+                if sys.platform.startswith("win"):
+                    ctypes.windll.gdi32.RemoveFontResourceW(str(f))
+                else:
+                    _mac_session_font(f, False)
+
+
+def _mac_session_font(path: Path, on: bool) -> bool:
+    """Schrift über CoreText für die laufende Sitzung an- oder abmelden (alle Programme sehen sie, nichts bleibt)."""
+    import ctypes
+    try:
+        cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        ct = ctypes.CDLL("/System/Library/Frameworks/CoreText.framework/CoreText")
+    except OSError:
+        return False
+    cf.CFURLCreateFromFileSystemRepresentation.restype = ctypes.c_void_p
+    cf.CFURLCreateFromFileSystemRepresentation.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_long, ctypes.c_bool]
+    cf.CFRelease.argtypes = [ctypes.c_void_p]
+    call = ct.CTFontManagerRegisterFontsForURL if on else ct.CTFontManagerUnregisterFontsForURL
+    call.restype, call.argtypes = ctypes.c_bool, [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
+    raw = os.fsencode(path)
+    url = cf.CFURLCreateFromFileSystemRepresentation(None, raw, len(raw), False)
+    if not url:
+        return False
+    try:
+        return bool(call(url, 3, None))          # 3 = kCTFontManagerScopeSession
+    finally:
+        cf.CFRelease(url)

@@ -263,6 +263,7 @@ function PptxDiff({ id }: { id: string }) {
       {notes > 0 && !all && <p className="caption">{t("tools.pptx.diffNotes", { count: notes })}</p>}
       {data.general.length > 0 && <Notice kind="error"><ul>{data.general.map((x) => <li key={x}>{x}</li>)}</ul></Notice>}
       {data.problem && <Notice kind="warn">{data.problem}</Notice>}
+      {data.fontsBefore.length > 0 && <Notice kind="warn">{t("tools.pptx.diffFontsBefore", { names: data.fontsBefore.join(", "), count: data.fontsBefore.length })}</Notice>}
       {!data.engine && <Notice>{t("tools.pptx.diffNoEngine")}</Notice>}
       {data.engine === "libreoffice" && !data.problem && <p className="caption">{t("tools.pptx.diffLibreOffice")}</p>}
       {(all ? data.slides : flagged).map((s) => (

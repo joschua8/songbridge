@@ -78,7 +78,7 @@ def find_soffice() -> str | None:
     return None
 
 
-def render_libreoffice(pptx: Path, numbers: list[int], w: int, h: int) -> dict[int, Image.Image]:
+def render_libreoffice(pptx: Path, numbers: list[int], w: int, h: int, env: dict | None = None) -> dict[int, Image.Image]:
     """Über LibreOffice nach PDF und mit PyMuPDF in Bilder (alle Folien müssen sichtbar sein)."""
     soffice = find_soffice()
     if not soffice:
@@ -91,7 +91,7 @@ def render_libreoffice(pptx: Path, numbers: list[int], w: int, h: int) -> dict[i
         profile = (Path(out) / "profile").resolve().as_uri()
         res = subprocess.run([soffice, f"-env:UserInstallation={profile}", "--headless", "--norestore",
                               "--convert-to", "pdf", "--outdir", out, str(pptx)],
-                             capture_output=True, text=True, timeout=600)
+                             capture_output=True, text=True, timeout=600, env=env)
         pdf = Path(out) / (Path(pptx).stem + ".pdf")
         if res.returncode != 0 or not pdf.exists():
             raise RuntimeError(f"LibreOffice konnte nicht umwandeln: {(res.stderr or res.stdout).strip()[:200]}")
