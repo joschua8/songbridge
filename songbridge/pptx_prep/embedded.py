@@ -46,16 +46,21 @@ class EmbeddedFonts:
     def __init__(self, pkg: Package):
         self._faces: dict[str, dict[str, object]] = {}
         self._files: dict[str, list[bytes]] = {}       # Familie -> lesbare Schriftdateien
+        self.typefaces: set[str] = set()               # alle eingebetteten Namen, auch nicht lesbare
+        self._by_name: dict[str, dict[str, bytes]] = {}   # Name in der Präsentation -> Schnitt -> Schriftdatei
         for ef in findall(pkg.xml(pkg.presentation), "p:embeddedFontLst/p:embeddedFont"):
             name = find(ef, "p:font")
             if name is None:
                 continue
+            typeface = name.get("typeface", "")
+            self.typefaces.add(typeface)
             faces = {}
             for style in ("regular", "bold", "italic", "boldItalic"):
                 ref = find(ef, f"p:{style}")
                 part = pkg.target(pkg.presentation, ref.get(q("r:id"))) if ref is not None else None
                 raw = sfnt_bytes(pkg.parts[part]) if part in pkg.parts else None
                 if raw:
+                    self._by_name.setdefault(typeface, {})[style] = raw
                     self._files.setdefault(fonts.norm_family(name.get("typeface", "")), []).append(raw)
                     try:
                         faces[style] = ImageFont.truetype(io.BytesIO(raw), _MEASURE)
@@ -69,6 +74,14 @@ class EmbeddedFonts:
         key = fonts.norm_family(family)
         return [raw for raw in self._files.get(key, [])
                 if (rec := fonts.installable(raw)) and fonts.norm_family(rec["family"]) == key]
+
+    def readable(self, typeface: str) -> bool:
+        return typeface in self._by_name
+
+    def missing_files(self) -> list[bytes]:
+        """Eingebettete Schriften, die auf diesem Computer fehlen, für fonts.temporary() passend benannt."""
+        return [fonts.renamed(raw, typeface, style) for typeface, styles in self._by_name.items()
+                if not fonts.is_installed(typeface) for style, raw in styles.items()]
 
     def width(self, text: str, typeface: str, size: float, bold=False, italic=False) -> float | None:
         """Breite in pt oder None, wenn die Schrift nicht (lesbar) eingebettet ist."""

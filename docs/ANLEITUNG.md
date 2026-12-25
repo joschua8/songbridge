@@ -268,7 +268,8 @@ Kopie (das Original bleibt unverändert):
   auffälligen Folien vorher/nachher nebeneinander, Fehler zuerst: verlorener Text, Textfeld außerhalb der Folie, Text
   passt nicht, Schrift stark verkleinert, sichtbar anderes Aussehen. **Alle Folien zeigen** blendet auch die übrigen
   ein, samt Hinweisen wie ersetzten Schriften. Bilder
-  brauchen PowerPoint (Windows) oder LibreOffice, ohne stehen nur die Befunde da. Es ist ein Vergleich in PowerPoint
+  brauchen PowerPoint (Windows) oder LibreOffice, ohne stehen nur die Befunde da. „Vorher“ ist immer deine
+  Original-PowerPoint, mit den darin eingebetteten Schriften. Fehlt eine Schrift ganz, steht das über den Bildern. Es ist ein Vergleich in PowerPoint
   bzw. LibreOffice, nicht in ProPresenter.
 
 **Gerendert** wird unter Windows mit PowerPoint (am originalgetreuesten, PowerPoint muss installiert sein), sonst
