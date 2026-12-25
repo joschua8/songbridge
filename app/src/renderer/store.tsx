@@ -105,6 +105,11 @@ export function AppStateProvider({ children, initial }: { children: ReactNode; i
     go(!last || !def.views.includes(last) || (last === "freetext" && editing) ? def.views[0] : last);
   }, [go, lastView, editing]);
 
+  // Feste Referenzen: Ansichten nutzen sie in Effekten. Mit neuen Funktionen bei jeder Änderung liefen diese endlos.
+  const setPipe = useCallback<AppState["setPipe"]>((k, s) => setPipeState((p) => ({ ...p, [k]: s })), []);
+  const bumpSync = useCallback(() => setSyncEpoch((n) => n + 1), []);
+  const bumpPlan = useCallback(() => setPlanEpoch((n) => n + 1), []);
+
   const value = useMemo<AppState>(() => ({
     view, go, openNav, visited,
     editing,
@@ -118,12 +123,12 @@ export function AppStateProvider({ children, initial }: { children: ReactNode; i
     exportFocus,
     previewSong: (id, jump = true) => { setExportFocus(id); if (jump) go("export"); },
     pipe,
-    setPipe: (k, s) => setPipeState((p) => ({ ...p, [k]: s })),
+    setPipe,
     syncEpoch,
-    bumpSync: () => setSyncEpoch((n) => n + 1),
+    bumpSync,
     planEpoch,
-    bumpPlan: () => setPlanEpoch((n) => n + 1),
-  }), [view, go, openNav, visited, editing, prefill, selectedSong, libFilter, exportFocus, pipe, syncEpoch, planEpoch]);
+    bumpPlan,
+  }), [view, go, openNav, visited, editing, prefill, selectedSong, libFilter, exportFocus, pipe, setPipe, syncEpoch, bumpSync, planEpoch, bumpPlan]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
